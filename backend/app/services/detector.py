@@ -66,7 +66,7 @@ def analyze_event(event: EventIn) -> AlertOut:
                 low, high = model.get("anomaly_bounds", (-0.2, 0.2))
                 anomaly = float(np.clip((high - raw) / max(high - low, 1e-9) * 100, 0, 100))
             # R = 0.5C + 0.3A + 0.2T, where T is the contextual rule score.
-            score = int(round(np.clip(0.50 * probability + 0.30 * anomaly + 0.20 * rule_score, 0, 100)))
+            score = int(round(np.clip(0.50 * probability * 100 + 0.30 * anomaly + 0.20 * rule_score, 0, 100)))
             detector_name = "random-forest+isolation-forest"
             if xgb_probability is not None:
                 detector_name = "random-forest+xgboost+isolation-forest"
