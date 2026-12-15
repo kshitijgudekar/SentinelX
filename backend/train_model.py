@@ -13,7 +13,7 @@ import joblib
 import pandas as pd
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
 from sklearn.impute import SimpleImputer
-from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
+from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score, accuracy_score, precision_score, recall_score, f1_score
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -59,13 +59,32 @@ def main():
         ("model", IsolationForest(n_estimators=200, contamination="auto", random_state=42)),
     ])
     anomaly.fit(x_train)
+    train_anomaly_scores = anomaly.decision_function(x_train)
+    anomaly_bounds = (float(pd.Series(train_anomaly_scores).quantile(0.01)),
+                      float(pd.Series(train_anomaly_scores).quantile(0.99)))
+    optional_xgb = None
+    try:
+        from xgboost import XGBClassifier
+        optional_xgb = Pipeline([
+            ("imputer", SimpleImputer(strategy="median")),
+            ("model", XGBClassifier(n_estimators=250, max_depth=6, learning_rate=0.08,
+                                    subsample=0.85, colsample_bytree=0.85,
+                                    eval_metric="logloss", random_state=42, n_jobs=-1)),
+        ])
+        optional_xgb.fit(x_train, y_train)
+    except ImportError:
+        print("XGBoost not installed; Random Forest remains the supervised model.")
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump({"classifier": classifier, "anomaly": anomaly,
                  "features": FEATURES, "training_rows": len(x_train),
-                 "test_rows": len(x_test)}, output)
+                 "test_rows": len(x_test), "anomaly_bounds": anomaly_bounds, "xgboost_classifier": optional_xgb}, output)
     print("Held-out evaluation (not a guarantee of real-world performance):")
     print(classification_report(y_test, predictions, target_names=["benign", "malicious"]))
+    print(f"Accuracy: {accuracy_score(y_test, predictions):.4f}")
+    print(f"Precision: {precision_score(y_test, predictions, zero_division=0):.4f}")
+    print(f"Recall: {recall_score(y_test, predictions, zero_division=0):.4f}")
+    print(f"F1: {f1_score(y_test, predictions, zero_division=0):.4f}")
     print("Confusion matrix [benign, malicious]:")
     print(confusion_matrix(y_test, predictions))
     try:
