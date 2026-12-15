@@ -1,0 +1,23 @@
+services:
+  api:
+    environment:
+      DATABASE_URL: postgresql+psycopg://sentinelx:sentinelx-local-only@db:5432/sentinelx
+    depends_on:
+      db:
+        condition: service_healthy
+  db:
+    image: postgres:16-alpine
+    container_name: sentinelx-postgres
+    environment:
+      POSTGRES_DB: sentinelx
+      POSTGRES_USER: sentinelx
+      POSTGRES_PASSWORD: sentinelx-local-only
+    volumes:
+      - sentinelx-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sentinelx -d sentinelx"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  sentinelx-postgres-data:
