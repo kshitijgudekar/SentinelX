@@ -1,0 +1,40 @@
+from fastapi import APIRouter, HTTPException
+from app.schemas.events import EventIn, AlertOut
+from app.services.detector import analyze_event
+from app.services.store import alert_store
+
+router = APIRouter()
+
+
+@router.get("/health", tags=["system"])
+def health():
+    return {"status": "ok", "service": "sentinelx-api", "stage": "foundation"}
+
+
+@router.post("/events", response_model=AlertOut, tags=["detection"])
+def create_event(event: EventIn):
+    alert = analyze_event(event)
+    alert_store.insert(alert)
+    return alert
+
+
+@router.get("/alerts", response_model=list[AlertOut], tags=["alerts"])
+def list_alerts():
+    return alert_store.list()
+
+
+@router.get("/alerts/{alert_id}", response_model=AlertOut, tags=["alerts"])
+def get_alert(alert_id: str):
+    alert = alert_store.get(alert_id)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return alert
+
+
+@router.get("/metrics", tags=["dashboard"])
+def metrics():
+    alerts = alert_store.list()
+    counts = {"low": 0, "medium": 0, "high": 0, "critical": 0}
+    for alert in alerts:
+        counts[alert.severity] += 1
+    return {"total_alerts": len(alerts), "by_severity": counts}
