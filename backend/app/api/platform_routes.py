@@ -122,7 +122,7 @@ async def upload_dataset(file:UploadFile=File(...),user=Depends(require_roles("a
     dataset_dir.mkdir(parents=True,exist_ok=True)
     stored_name=f"{uuid4().hex}.csv"
     (dataset_dir/stored_name).write_bytes(raw)
-    rec=platform_store.add_dataset({"filename":file.filename[:255],"rows_total":rows_total,"rows_valid":valid,"status":"validated","label_counts":dict(counts),"uploaded_by":user["id"]})
+    rec=platform_store.add_dataset({"filename":file.filename[:255],"rows_total":rows_total,"rows_valid":valid,"status":"validated","label_counts":dict(counts),"uploaded_by":user["id"],"stored_name":stored_name})
     platform_store.audit(user["id"],"dataset.uploaded","dataset",rec["id"],{"filename":rec["filename"],"rows_valid":valid})
     return rec
 
@@ -199,3 +199,23 @@ def report_pdf(user=Depends(require_roles("admin","analyst"))):
 
 
 def alerts_for_report():return alert_store.list()[:30]
+
+
+@router.post("/datasets/{dataset_id}/train",tags=["datasets"])
+def train_dataset(dataset_id:str,user=Depends(require_roles("admin"))):
+    dataset=platform_store.get_dataset(dataset_id)
+    if not dataset:raise HTTPException(404,"Dataset not found")
+    if not dataset.get("stored_name"):raise HTTPException(409,"Dataset file is not available for training")
+    data_path=Path(__file__).resolve().parents[1] / "data" / "datasets" / dataset["stored_name"]
+    if not data_path.exists():raise HTTPException(404,"Stored dataset file is missing")
+    script=Path(__file__).resolve().parents[2] / "train_model.py"
+    try:
+        result=subprocess.run([sys.executable,str(script),str(data_path)],
+          cwd=str(script.parent),capture_output=True,text=True,timeout=600)
+    except subprocess.TimeoutExpired:raise HTTPException(504,"Model training exceeded the 10-minute limit")
+    if result.returncode!=0:
+        platform_store.update_dataset_status(dataset_id,"training_failed")
+        raise HTTPException(422,{"message":"Model training failed","output":(result.stderr or result.stdout)[-3000:]})
+    platform_store.update_dataset_status(dataset_id,"trained")
+    platform_store.audit(user["id"],"dataset.model_trained","dataset",dataset_id)
+    return {"status":"trained","dataset_id":dataset_id,"output":result.stdout[-5000:]}
