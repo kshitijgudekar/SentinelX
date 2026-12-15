@@ -36,7 +36,7 @@ class PlatformStore:
             CREATE TABLE IF NOT EXISTS datasets(
               id TEXT PRIMARY KEY, filename TEXT NOT NULL, rows_total INTEGER NOT NULL,
               rows_valid INTEGER NOT NULL, status TEXT NOT NULL, label_counts TEXT NOT NULL,
-              uploaded_by TEXT NOT NULL, created_at TEXT NOT NULL,
+              uploaded_by TEXT NOT NULL, created_at TEXT NOT NULL, stored_name TEXT,
               FOREIGN KEY(uploaded_by) REFERENCES users(id)
             );
             CREATE TABLE IF NOT EXISTS audit_logs(
@@ -48,6 +48,9 @@ class PlatformStore:
             CREATE INDEX IF NOT EXISTS idx_incidents_created ON incidents(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
             """)
+            columns=[row["name"] for row in c.execute("PRAGMA table_info(datasets)").fetchall()]
+            if "stored_name" not in columns:
+                c.execute("ALTER TABLE datasets ADD COLUMN stored_name TEXT")
 
     def user_count(self):
         with self._connect() as c: return c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -121,9 +124,9 @@ class PlatformStore:
     def add_dataset(self, data):
         did=str(uuid4())
         with self._connect() as c:
-            c.execute("INSERT INTO datasets VALUES(?,?,?,?,?,?,?,?)",
+            c.execute("INSERT INTO datasets(id,filename,rows_total,rows_valid,status,label_counts,uploaded_by,created_at,stored_name) VALUES(?,?,?,?,?,?,?,?,?)",
               (did,data["filename"],data["rows_total"],data["rows_valid"],data["status"],
-               json.dumps(data["label_counts"]),data["uploaded_by"],now()))
+               json.dumps(data["label_counts"]),data["uploaded_by"],now(),data.get("stored_name")))
         return self.get_dataset(did)
 
     def get_dataset(self,did):
@@ -137,6 +140,10 @@ class PlatformStore:
         for r in rows:
             d=dict(r);d["label_counts"]=json.loads(d["label_counts"]);out.append(d)
         return out
+
+    def update_dataset_status(self,did,status):
+        with self._connect() as c:c.execute("UPDATE datasets SET status=? WHERE id=?",(status,did))
+        return self.get_dataset(did)
 
 
 platform_store=PlatformStore()
