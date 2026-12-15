@@ -6,6 +6,8 @@ from app.services.detector import analyze_event
 from app.services.store import alert_store
 from app.services.zeek import normalize_zeek_conn
 from app.services.suricata import normalize_suricata_event
+from app.services.security import current_user, require_roles
+from app.services.platform_store import platform_store
 
 router = APIRouter()
 
@@ -19,39 +21,40 @@ def health():
     return {"status": "ok", "service": "sentinelx-api", "stage": "mvp", "storage": "sqlite"}
 
 
-def _save_event(event: EventIn):
+def _save_event(event: EventIn, user):
     alert = analyze_event(event)
     alert_store.insert(alert)
+    platform_store.audit(user["id"],"alert.created","alert",alert.id,{"severity":alert.severity,"risk_score":alert.risk_score})
     return alert
 
 
 @router.post("/events", response_model=AlertOut, tags=["detection"])
-def create_event(event: EventIn):
-    return _save_event(event)
+def create_event(event: EventIn, user=Depends(require_roles("admin","analyst"))):
+    return _save_event(event,user)
 
 
 @router.post("/ingest/zeek", response_model=AlertOut, tags=["ingestion"])
-def ingest_zeek(record: dict = Body(...)):
+def ingest_zeek(record: dict = Body(...), user=Depends(require_roles("admin","analyst"))):
     """Ingest one Zeek conn.log JSON record from an authorized sensor/replay."""
     try:
         event = normalize_zeek_conn(record)
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _save_event(event)
+    return _save_event(event,user)
 
 
 @router.post("/ingest/suricata", response_model=AlertOut, tags=["ingestion"])
-def ingest_suricata(record: dict = Body(...)):
+def ingest_suricata(record: dict = Body(...), user=Depends(require_roles("admin","analyst"))):
     """Ingest one Suricata eve.json record from an authorized sensor/replay."""
     try:
         event = normalize_suricata_event(record)
     except (ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _save_event(event)
+    return _save_event(event,user)
 
 
 @router.get("/alerts", response_model=list[AlertOut], tags=["alerts"])
-def list_alerts(severity: str | None = None, status: str | None = None, limit: int = 200):
+def list_alerts(severity: str | None = None, status: str | None = None, limit: int = 200, user=Depends(current_user)):
     alerts = alert_store.list()
     if severity in {"low","medium","high","critical"}: alerts = [a for a in alerts if a.severity == severity]
     if status in {"new","investigating","resolved","false_positive"}: alerts = [a for a in alerts if a.status == status]
@@ -59,7 +62,7 @@ def list_alerts(severity: str | None = None, status: str | None = None, limit: i
 
 
 @router.get("/alerts/{alert_id}", response_model=AlertOut, tags=["alerts"])
-def get_alert(alert_id: str):
+def get_alert(alert_id: str, user=Depends(current_user)):
     alert = alert_store.get(alert_id)
     if alert is None:
         raise HTTPException(status_code=404, detail="Alert not found")
@@ -67,15 +70,16 @@ def get_alert(alert_id: str):
 
 
 @router.patch("/alerts/{alert_id}/status", response_model=AlertOut, tags=["alerts"])
-def update_alert_status(alert_id: str, update: StatusUpdate):
+def update_alert_status(alert_id: str, update: StatusUpdate, user=Depends(require_roles("admin","analyst"))):
     alert = alert_store.update_status(alert_id, update.status)
     if alert is None:
         raise HTTPException(status_code=404, detail="Alert not found")
+    platform_store.audit(user["id"],"alert.status_updated","alert",alert_id,{"status":update.status})
     return alert
 
 
 @router.get("/metrics", tags=["dashboard"])
-def metrics():
+def metrics(user=Depends(current_user)):
     alerts = alert_store.list()
     counts = {"low": 0, "medium": 0, "high": 0, "critical": 0}
     for alert in alerts:
