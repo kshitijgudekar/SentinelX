@@ -44,8 +44,8 @@ def test_metrics_shape():
 
 
 def test_alert_status_lifecycle():
-    created = client.post("/api/events", json={"description": "Status workflow test"}).json()
-    changed = client.patch(f"/api/alerts/{created['id']}/status", json={"status": "investigating"})
+    created = client.post("/api/events", headers=HEADERS, json={"description": "Status workflow test"}).json()
+    changed = client.patch(f"/api/alerts/{created['id']}/status", headers=HEADERS, json={"status": "investigating"})
     assert changed.status_code == 200
     assert changed.json()["status"] == "investigating"
 
