@@ -1,0 +1,20 @@
+{
+  "timestamp": "2026-10-09T12:00:00.000000+0000",
+  "event_type": "alert",
+  "src_ip": "192.0.2.12",
+  "dest_ip": "198.51.100.25",
+  "dest_port": 443,
+  "proto": "TCP",
+  "alert": {
+    "signature": "ET TEST SentinelX documentation signature",
+    "category": "Potentially Bad Traffic",
+    "severity": 2
+  },
+  "flow": {
+    "pkts_toserver": 3,
+    "pkts_toclient": 2,
+    "bytes_toserver": 100,
+    "bytes_toclient": 200,
+    "age": 4
+  }
+}
