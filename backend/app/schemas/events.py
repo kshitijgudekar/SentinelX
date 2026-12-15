@@ -16,6 +16,14 @@ class EventIn(BaseModel):
     protocol: Literal["TCP", "UDP", "ICMP", "OTHER"] = "TCP"
     description: str = Field(default="User-submitted event", max_length=300)
 
+    @field_validator("source_ip", "destination_ip")
+    @classmethod
+    def validate_ip_address(cls, value):
+        try:
+            return str(ip_address(value))
+        except ValueError as exc:
+            raise ValueError("Must be a valid IPv4 or IPv6 address") from exc
+
 
 class AlertOut(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid4()))
