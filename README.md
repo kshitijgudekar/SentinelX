@@ -5,7 +5,7 @@
 ## Implemented modules
 
 - React + Vite dark analyst workspace: Overview, Threat Alerts, Network Events, AI Detection, Data Sources, Datasets, Incidents, Reports, Audit Log and admin User Management.
-- First-admin bootstrap, login, eight-hour signed bearer tokens, PBKDF2 password hashing and admin/analyst/viewer role checks.
+- One-time first-admin bootstrap, persistent browser session restoration, eight-hour signed bearer tokens, PBKDF2 password hashing and admin/analyst/viewer role checks. A maximum of two administrator accounts is enforced by the API.
 - FastAPI normalized event submission, alert detail/filtering, status lifecycle and dashboard metrics.
 - SQLAlchemy persistence for alerts, users, incidents, analyst notes, datasets and audit records; SQLite is the default and PostgreSQL is supported through DATABASE_URL.
 - Random Forest + Isolation Forest inference when a trained local artifact exists; transparent rules baseline otherwise.
@@ -90,6 +90,16 @@ From the backend folder:
     python prepare_unsw.py "C:\\data\\UNSW_NB15_training-set.csv" "data\\unsw_train_prepared.csv"
 
 Upload the prepared file through Datasets or pass it to train_model.py. The adapter uses the official binary label and preserves explicit placeholder caveats for connection_count and failed_connections.
+
+## Train from the repository datasets folder
+
+The repository-root `datasets/` folder can contain multiple SentinelX-schema CSV files. From the `backend` folder, activate the virtual environment and run:
+
+    python train_model.py ..\datasets
+
+The trainer reads every CSV in that folder, validates the required feature/label columns, combines the records, removes exact duplicate feature/label rows, makes a stratified held-out split and saves `app/models/sentinelx_model.joblib`. The admin Datasets page also provides **Train combined model from repository datasets**, which invokes the same pipeline against the repository-root folder. The running API reloads its cached detector after successful training.
+
+Do not commit the generated model artifact. Synthetic datasets are useful for pipeline demonstrations only; their held-out scores do not establish real-world detection performance.
 
 ## Train a model with CICIDS2017
 

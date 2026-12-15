@@ -15,9 +15,17 @@ class PlatformStore:
         with engine.connect() as c:
             return c.execute(select(func.count()).select_from(users)).scalar_one()
 
+    def admin_count(self):
+        with engine.connect() as c:
+            return c.execute(select(func.count()).select_from(users).where(users.c.role == "admin")).scalar_one()
+
     def create_user(self, username, password_hash, role="analyst"):
         uid=str(uuid4())
         with engine.begin() as c:
+            if role == "admin":
+                count = c.execute(select(func.count()).select_from(users).where(users.c.role == "admin")).scalar_one()
+                if count >= 2:
+                    raise ValueError("The maximum of two administrator accounts has been reached.")
             c.execute(insert(users).values(id=uid,username=username,password_hash=password_hash,
                 role=role,is_active=1,created_at=now()))
         return self.get_user(uid)
@@ -42,7 +50,15 @@ class PlatformStore:
         if role is not None:changes["role"]=role
         if active is not None:changes["is_active"]=int(active)
         if changes:
-            with engine.begin() as c:c.execute(update(users).where(users.c.id==uid).values(**changes))
+            with engine.begin() as c:
+                current = c.execute(select(users.c.role).where(users.c.id==uid)).scalar_one_or_none()
+                if current is None:
+                    return None
+                if role == "admin" and current != "admin":
+                    count = c.execute(select(func.count()).select_from(users).where(users.c.role == "admin")).scalar_one()
+                    if count >= 2:
+                        raise ValueError("The maximum of two administrator accounts has been reached.")
+                c.execute(update(users).where(users.c.id==uid).values(**changes))
         return self.get_user(uid)
 
     def audit(self, user_id, action, resource_type, resource_id=None, details=None):
