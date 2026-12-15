@@ -32,7 +32,7 @@ export default function App() {
     { label: "Network events", icon: Network }, { label: "AI detection", icon: BrainCircuit },
     { label: "Data sources", icon: Database }, { label: "Datasets", icon: Database },
     { label: "Incidents", icon: Siren }, { label: "Reports", icon: Activity },
-    { label: "Audit log", icon: Clock3 }, ...(user?.role === "admin" ? [{label:"User management",icon:Shield}] : []),
+    ...(user?.role !== "viewer" ? [{label:"Audit log",icon:Clock3}] : []), ...(user?.role === "admin" ? [{label:"User management",icon:Shield}] : []),
   ];
 
   async function refresh() {
