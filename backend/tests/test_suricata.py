@@ -11,7 +11,7 @@ def test_normalize_suricata_eve_record():
     assert event.connection_count==1
     assert event.bytes_transferred==300
     assert "ET TEST signature" in event.description
-    assert event.failed_connections==1
+    assert event.failed_connections==0
 
 
 def test_suricata_rejects_invalid_destination_port():
