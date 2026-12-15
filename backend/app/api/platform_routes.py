@@ -1,5 +1,7 @@
 """Authenticated platform endpoints: users, datasets, incidents, audit and reports."""
 import io
+import subprocess
+import sys
 import re
 from collections import Counter
 from typing import Literal
