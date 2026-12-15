@@ -257,6 +257,28 @@ def report_pdf(user=Depends(require_roles("admin","analyst"))):
 def alerts_for_report():return alert_store.list()[:30]
 
 
+@router.post("/datasets/train-repository",tags=["datasets"])
+def train_repository_datasets(user=Depends(require_roles("admin"))):
+    """Train one combined model from every CSV in the repository-root datasets folder."""
+    repository_root = Path(__file__).resolve().parents[3]
+    dataset_dir = repository_root / "datasets"
+    csv_files = sorted(dataset_dir.glob("*.csv")) if dataset_dir.exists() else []
+    if not csv_files:
+        raise HTTPException(404,"No CSV files found in the repository-root datasets folder.")
+    script = Path(__file__).resolve().parents[2] / "train_model.py"
+    try:
+        result = subprocess.run([sys.executable,str(script),str(dataset_dir)],
+            cwd=str(script.parent),capture_output=True,text=True,timeout=600)
+    except subprocess.TimeoutExpired:
+        raise HTTPException(504,"Combined model training exceeded the 10-minute limit")
+    if result.returncode != 0:
+        raise HTTPException(422,{"message":"Combined model training failed","output":(result.stderr or result.stdout)[-3000:]})
+    from app.services.detector import _load_model
+    _load_model.cache_clear()
+    platform_store.audit(user["id"],"dataset.repository_model_trained","model",details={"files":[p.name for p in csv_files]})
+    return {"status":"trained","files":[p.name for p in csv_files],"output":result.stdout[-5000:]}
+
+
 @router.post("/datasets/{dataset_id}/train",tags=["datasets"])
 def train_dataset(dataset_id:str,user=Depends(require_roles("admin"))):
     dataset=platform_store.get_dataset(dataset_id)
@@ -273,5 +295,7 @@ def train_dataset(dataset_id:str,user=Depends(require_roles("admin"))):
         platform_store.update_dataset_status(dataset_id,"training_failed")
         raise HTTPException(422,{"message":"Model training failed","output":(result.stderr or result.stdout)[-3000:]})
     platform_store.update_dataset_status(dataset_id,"trained")
+    from app.services.detector import _load_model
+    _load_model.cache_clear()
     platform_store.audit(user["id"],"dataset.model_trained","dataset",dataset_id)
     return {"status":"trained","dataset_id":dataset_id,"output":result.stdout[-5000:]}
