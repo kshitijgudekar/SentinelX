@@ -1,50 +1,71 @@
+"""Hybrid detector: trained model when present, transparent rules otherwise."""
+from functools import lru_cache
+from pathlib import Path
+import joblib
+import numpy as np
 from app.schemas.events import EventIn, AlertOut
+
+MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "sentinelx_model.joblib"
+FEATURES = ["connection_count", "failed_connections", "bytes_transferred",
+            "destination_port", "protocol_code", "duration_seconds"]
+PROTOCOL_CODE = {"TCP": 0, "UDP": 1, "ICMP": 2, "OTHER": 3}
+
+
+@lru_cache(maxsize=1)
+def _load_model():
+    if MODEL_PATH.exists():
+        try:
+            return joblib.load(MODEL_PATH)
+        except Exception:
+            return None
+    return None
+
+
+def _rule_score(event: EventIn):
+    score, reasons = 5, []
+    if event.failed_connections >= 20:
+        score += 45; reasons.append("High number of failed connections")
+    elif event.failed_connections >= 5:
+        score += 20; reasons.append("Elevated failed connection count")
+    if event.connection_count >= 500:
+        score += 30; reasons.append("Unusually high connection volume")
+    elif event.connection_count >= 100:
+        score += 15; reasons.append("Elevated connection volume")
+    if event.destination_port in {21, 22, 23, 3389, 445}:
+        score += 15; reasons.append("Connection targets a commonly sensitive service port")
+    if event.bytes_transferred >= 50_000_000:
+        score += 10; reasons.append("Large data transfer volume")
+    return min(score, 100), reasons or ["No configured demo rule was triggered"]
 
 
 def analyze_event(event: EventIn) -> AlertOut:
-    """Transparent development-only heuristic, not a trained ML detector."""
-    score = 5
-    reasons: list[str] = []
+    rule_score, reasons = _rule_score(event)
+    detector_name = "transparent-rules-v1"
+    score = rule_score
+    model = _load_model()
+    if model:
+        vector = np.array([[event.connection_count, event.failed_connections,
+                            event.bytes_transferred, event.destination_port,
+                            PROTOCOL_CODE[event.protocol], 0.0]], dtype=float)
+        try:
+            classifier = model["classifier"]
+            probability = float(classifier.predict_proba(vector)[0][1]) * 100
+            anomaly = 0.0
+            if "anomaly" in model:
+                raw = float(model["anomaly"].decision_function(vector)[0])
+                anomaly = float(np.clip((0.15 - raw) * 180, 0, 100))
+            score = int(round(np.clip(0.65 * probability + 0.20 * anomaly + 0.15 * rule_score, 0, 100)))
+            detector_name = "random-forest+isolation-forest"
+            reasons = [f"Random Forest malicious probability: {probability:.1f}%",
+                       f"Isolation Forest anomaly contribution: {anomaly:.1f}/100"] + reasons
+        except Exception:
+            # A malformed/stale artifact must not make ingestion unavailable.
+            score, detector_name = rule_score, "transparent-rules-v1 (model fallback)"
 
-    if event.failed_connections >= 20:
-        score += 45
-        reasons.append("High number of failed connections")
-    elif event.failed_connections >= 5:
-        score += 20
-        reasons.append("Elevated failed connection count")
-
-    if event.connection_count >= 500:
-        score += 30
-        reasons.append("Unusually high connection volume")
-    elif event.connection_count >= 100:
-        score += 15
-        reasons.append("Elevated connection volume")
-
-    if event.destination_port in {21, 22, 23, 3389, 445}:
-        score += 15
-        reasons.append("Connection targets a commonly sensitive service port")
-
-    if event.bytes_transferred >= 50000000:
-        score += 10
-        reasons.append("Large data transfer volume")
-
-    score = min(score, 100)
-    if not reasons:
-        reasons.append("No configured demo rule was triggered")
-
-    severity = (
-        "critical" if score >= 80 else
-        "high" if score >= 60 else
-        "medium" if score >= 30 else "low"
-    )
-    return AlertOut(
-        source_ip=event.source_ip,
-        destination_ip=event.destination_ip,
-        destination_port=event.destination_port,
-        protocol=event.protocol,
-        risk_score=score,
-        severity=severity,
-        verdict="suspicious" if score >= 30 else "normal",
-        reasons=reasons,
-        description=event.description,
-    )
+    severity = ("critical" if score >= 80 else "high" if score >= 60
+                else "medium" if score >= 30 else "low")
+    return AlertOut(source_ip=event.source_ip, destination_ip=event.destination_ip,
+                    destination_port=event.destination_port, protocol=event.protocol,
+                    risk_score=score, severity=severity,
+                    verdict="suspicious" if score >= 30 else "normal",
+                    reasons=reasons, detector=detector_name, description=event.description)
