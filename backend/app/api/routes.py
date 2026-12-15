@@ -8,6 +8,7 @@ from app.services.zeek import normalize_zeek_conn
 from app.services.suricata import normalize_suricata_event
 from app.services.security import current_user, require_roles
 from app.services.platform_store import platform_store
+from app.database import engine
 
 router = APIRouter()
 
@@ -18,7 +19,7 @@ class StatusUpdate(BaseModel):
 
 @router.get("/health", tags=["system"])
 def health():
-    return {"status": "ok", "service": "sentinelx-api", "stage": "mvp", "storage": "sqlite"}
+    return {"status": "ok", "service": "sentinelx-api", "stage": "academic-mvp", "storage": engine.dialect.name}
 
 
 def _save_event(event: EventIn, user):
