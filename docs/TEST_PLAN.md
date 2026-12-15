@@ -6,7 +6,7 @@ Run from backend with the project virtual environment active:
 
     python -m pytest -q
 
-Coverage includes API health, event creation, severity metrics, alert status lifecycle, missing alert behavior, CICIDS mapping, Zeek normalization, Suricata normalization, auth bootstrap/login and unauthenticated access rejection.
+Coverage includes API health, event validation and authentication, alert lifecycle, CICIDS and UNSW-NB15 preparation, Zeek and Suricata normalization, model-training smoke tests, auth bootstrap/login, incident notes, dataset upload/training, PDF reports and frontend build.
 
 ## Frontend build
 
