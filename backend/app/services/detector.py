@@ -46,7 +46,7 @@ def analyze_event(event: EventIn) -> AlertOut:
     if model:
         vector = np.array([[event.connection_count, event.failed_connections,
                             event.bytes_transferred, event.destination_port,
-                            PROTOCOL_CODE[event.protocol], 0.0]], dtype=float)
+                            PROTOCOL_CODE[event.protocol], event.duration_seconds]], dtype=float)
         try:
             classifier = model["classifier"]
             probability = float(classifier.predict_proba(vector)[0][1]) * 100
