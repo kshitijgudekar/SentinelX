@@ -26,7 +26,7 @@ export default function App() {
     setLoading(true);
     try {
       const [a, m] = await Promise.all([fetch(`${API}/api/alerts`), fetch(`${API}/api/metrics`)]);
-      if (!a.ok || !m.ok) throw new Error("API request failed");
+      if (!a.ok || !m.ok) throw new Error(`API request failed (alerts: ${a.status}, metrics: ${m.status})`);
       setAlerts(await a.json());
       setMetrics(await m.json());
       setError("");
@@ -47,9 +47,17 @@ export default function App() {
           description: "Synthetic SSH activity generated from the dashboard",
         }),
       });
-      if (!response.ok) throw new Error("Could not create demo event");
+      if (!response.ok) {
+        const detail = await response.text();
+        throw new Error(`API returned ${response.status}: ${detail.slice(0, 500)}`);
+      }
+      const created = await response.json();
       await refresh();
-    } catch (e) { setError(e.message); setLoading(false); }
+      setError(`Demo event created successfully (risk score: ${created.risk_score}/100).`);
+    } catch (e) {
+      setError(`Demo event failed: ${e.message}. Check that the backend is running at ${API}.`);
+      setLoading(false);
+    }
   }
 
   useEffect(() => { refresh(); }, []);
