@@ -19,9 +19,24 @@
 
 ## Important status and limitations
 
-This is a substantial academic MVP, not a production SIEM/IDS. SQLite is implemented; PostgreSQL migration is still a deployment milestone. Zeek and Suricata endpoints accept individual records but do not install sensors or provide streaming transport. SHAP and XGBoost are optional and require installation of the advanced ML requirements. A trained model and raw public dataset are not committed. Do not claim model performance until your team trains and evaluates it on a documented dataset. Synthetic demo events are not evidence of real network attacks.
+This is a substantial academic MVP, not a production SIEM/IDS. SQLite is the default database; PostgreSQL can be configured through DATABASE_URL with the optional psycopg driver, but production migrations and deployment hardening remain future work. Zeek and Suricata endpoints accept individual records but do not install sensors or provide streaming transport. SHAP and XGBoost are optional and require installation of the advanced ML requirements. A trained model and raw public dataset are not committed. Do not claim model performance until your team trains and evaluates it on a documented dataset. Synthetic demo events are not evidence of real network attacks.
 
-The CICIDS adapter sets connection_count=1 and failed_connections=0 because the standard flow export does not provide reliable per-flow failed-handshake counts. Those fields are placeholders, not observed telemetry. See docs/DATASET_PIPELINE.md.
+The CICIDS adapter sets connection_count=1 and failed_connections=0 because the standard flow export does not provide reliable per-flow failed-handshake counts. Those fields are placeholders, not observed telemetry. See docs/DATASET_PIPELINE.md and docs/UNSW_NB15_PIPELINE.md.
+
+## Optional advanced ML dependencies
+
+For XGBoost training and SHAP feature explanations, activate the backend virtual environment and run:
+
+    pip install -r requirements-ml.txt
+
+If these packages are not installed, Random Forest + Isolation Forest and transparent evidence remain available; the detector reports when SHAP evidence is unavailable.
+
+## Dataset preparation references
+
+- CICIDS2017: docs/DATASET_PIPELINE.md and backend/prepare_cicids.py
+- UNSW-NB15: docs/UNSW_NB15_PIPELINE.md and backend/prepare_unsw.py
+
+Both adapters document their feature mappings and placeholder limitations. Preserve official train/test partitions for research evaluation where possible.
 
 ## Windows setup
 
