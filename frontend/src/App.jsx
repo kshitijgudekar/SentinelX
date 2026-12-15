@@ -38,7 +38,7 @@ export default function App() {
   async function refresh() {
     setLoading(true);
     try {
-      const [a, m] = await Promise.all([fetch(`${API}/api/alerts`), fetch(`${API}/api/metrics`)]);
+      const [a, m] = await Promise.all([fetch(`${API}/api/alerts`, { headers: { Authorization: `Bearer ${token}` } }), fetch(`${API}/api/metrics`, { headers: { Authorization: `Bearer ${token}` } })]);
       if (!a.ok || !m.ok) throw new Error(`API request failed (alerts: ${a.status}, metrics: ${m.status})`);
       setAlerts(await a.json());
       setMetrics(await m.json());
@@ -52,7 +52,7 @@ export default function App() {
     setUpdatingAlert(true);
     try {
       const response = await fetch(`${API}/api/alerts/${alertId}/status`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
+        method: "PATCH", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status }),
       });
       if (!response.ok) throw new Error(`Status update failed (${response.status}): ${await response.text()}`);
@@ -69,7 +69,7 @@ export default function App() {
     setLoading(true);
     try {
       const response = await fetch(`${API}/api/events`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           source_ip: "192.0.2.45", destination_ip: "198.51.100.12",
           destination_port: 22, connection_count: 180, failed_connections: 24,
