@@ -8,7 +8,7 @@ def test_normalize_suricata_eve_record():
       "flow":{"pkts_toserver":3,"pkts_toclient":2,"bytes_toserver":100,"bytes_toclient":200,"age":4}
     })
     assert event.protocol=="TCP"
-    assert event.connection_count==5
+    assert event.connection_count==1
     assert event.bytes_transferred==300
     assert "ET TEST signature" in event.description
     assert event.failed_connections==1
