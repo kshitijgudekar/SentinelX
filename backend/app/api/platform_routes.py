@@ -1,0 +1,192 @@
+"""Authenticated platform endpoints: users, datasets, incidents, audit and reports."""
+import io
+import re
+from collections import Counter
+from typing import Literal
+import pandas as pd
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from app.services.security import hash_password, verify_password, issue_token, current_user, require_roles
+from app.services.platform_store import platform_store
+from app.services.store import alert_store
+
+router=APIRouter()
+
+
+class RegisterIn(BaseModel):
+    username:str=Field(min_length=3,max_length=40,pattern=r"^[a-zA-Z0-9_.-]+$")
+    password:str=Field(min_length=12,max_length=128)
+    role:Literal["admin","analyst","viewer"]="analyst"
+
+
+class LoginIn(BaseModel):
+    username:str
+    password:str
+
+
+class UserRoleUpdate(BaseModel):
+    role:Literal["admin","analyst","viewer"]|None=None
+    is_active:bool|None=None
+
+
+class IncidentIn(BaseModel):
+    title:str=Field(min_length=3,max_length=160)
+    description:str=Field(default="",max_length=3000)
+    severity:Literal["low","medium","high","critical"]="medium"
+    assigned_to:str|None=None
+    alert_ids:list[str]=Field(default_factory=list,max_length=100)
+
+
+class IncidentUpdate(BaseModel):
+    title:str|None=Field(default=None,min_length=3,max_length=160)
+    description:str|None=Field(default=None,max_length=3000)
+    status:Literal["open","investigating","contained","resolved","closed"]|None=None
+    severity:Literal["low","medium","high","critical"]|None=None
+    assigned_to:str|None=None
+
+
+@router.post("/auth/register",tags=["authentication"])
+def register(body:RegisterIn):
+    # First account bootstrap: first user is always admin. Later accounts require an admin token.
+    if platform_store.user_count()==0:
+        role="admin"
+        try:user=platform_store.create_user(body.username,hash_password(body.password),role)
+        except Exception:raise HTTPException(409,"Username already exists")
+        platform_store.audit(user["id"],"user.bootstrap","user",user["id"])
+        return {"user":user,"access_token":issue_token(user),"token_type":"bearer"}
+    actor=current_user()
+    if actor["role"]!="admin":raise HTTPException(403,"Only admins can create accounts")
+    try:user=platform_store.create_user(body.username,hash_password(body.password),body.role)
+    except Exception:raise HTTPException(409,"Username already exists")
+    platform_store.audit(actor["id"],"user.created","user",user["id"],{"role":body.role})
+    return {"user":user,"access_token":issue_token(user),"token_type":"bearer"}
+
+
+@router.post("/auth/login",tags=["authentication"])
+def login(body:LoginIn):
+    record=platform_store.get_user_auth(body.username)
+    if not record or not record["is_active"] or not verify_password(body.password,record["password_hash"]):
+        raise HTTPException(401,"Incorrect username or password")
+    user=platform_store.get_user(record["id"])
+    platform_store.audit(user["id"],"auth.login","session")
+    return {"user":user,"access_token":issue_token(user),"token_type":"bearer"}
+
+
+@router.get("/auth/me",tags=["authentication"])
+def me(user=Depends(current_user)):return user
+
+
+@router.get("/users",tags=["users"])
+def users(user=Depends(require_roles("admin"))):return platform_store.list_users()
+
+
+@router.patch("/users/{user_id}",tags=["users"])
+def update_user(user_id:str,body:UserRoleUpdate,user=Depends(require_roles("admin"))):
+    if user_id==user["id"] and body.is_active is False:raise HTTPException(400,"You cannot deactivate your own account")
+    target=platform_store.get_user(user_id)
+    if not target:raise HTTPException(404,"User not found")
+    updated=platform_store.update_user(user_id,body.role,body.is_active)
+    platform_store.audit(user["id"],"user.updated","user",user_id,body.model_dump(exclude_none=True))
+    return updated
+
+
+@router.post("/datasets/upload",tags=["datasets"])
+async def upload_dataset(file:UploadFile=File(...),user=Depends(require_roles("admin","analyst"))):
+    if not file.filename or not file.filename.lower().endswith(".csv"):raise HTTPException(415,"Only CSV files are accepted")
+    raw=await file.read(20*1024*1024+1)
+    if len(raw)>20*1024*1024:raise HTTPException(413,"CSV exceeds 20 MB upload limit")
+    try:
+        frame=pd.read_csv(io.BytesIO(raw),nrows=250000,low_memory=False)
+    except Exception as exc:raise HTTPException(400,f"CSV could not be parsed: {str(exc)[:180]}")
+    rows_total=len(frame)
+    normalized={re.sub(r"[^a-z0-9]","",str(c).strip().lower()):c for c in frame.columns}
+    required={"connectioncount","failedconnections","bytestransferred","destinationport","protocolcode","durationseconds","label"}
+    if not required.issubset(normalized):
+        raise HTTPException(422,{"message":"CSV does not match SentinelX training schema","required_columns":sorted(required),"received_columns":list(frame.columns)})
+    cols=[normalized[x] for x in required]
+    clean=frame[cols].copy()
+    for col in cols:clean[col]=pd.to_numeric(clean[col],errors="coerce")
+    clean=clean.dropna()
+    valid=int(len(clean))
+    if valid==0:raise HTTPException(422,"No valid numeric records found")
+    labels=clean[normalized["label"]].astype(int)
+    if not labels.isin([0,1]).all():raise HTTPException(422,"Label must contain binary values 0 and 1")
+    counts=Counter("malicious" if int(x)==1 else "benign" for x in labels)
+    rec=platform_store.add_dataset({"filename":file.filename[:255],"rows_total":rows_total,"rows_valid":valid,"status":"validated","label_counts":dict(counts),"uploaded_by":user["id"]})
+    platform_store.audit(user["id"],"dataset.uploaded","dataset",rec["id"],{"filename":rec["filename"],"rows_valid":valid})
+    return rec
+
+
+@router.get("/datasets",tags=["datasets"])
+def datasets(user=Depends(require_roles("admin","analyst","viewer"))):return platform_store.list_datasets()
+
+
+@router.get("/incidents",tags=["incidents"])
+def incidents(user=Depends(current_user)):return platform_store.list_incidents()
+
+
+@router.post("/incidents",tags=["incidents"])
+def create_incident(body:IncidentIn,user=Depends(require_roles("admin","analyst"))):
+    for aid in body.alert_ids:
+        if not alert_store.get(aid):raise HTTPException(404,f"Alert not found: {aid}")
+    if body.assigned_to and not platform_store.get_user(body.assigned_to):raise HTTPException(404,"Assigned user not found")
+    data=body.model_dump();data["created_by"]=user["id"]
+    incident=platform_store.create_incident(data)
+    platform_store.audit(user["id"],"incident.created","incident",incident["id"],{"alert_ids":body.alert_ids})
+    return incident
+
+
+@router.patch("/incidents/{incident_id}",tags=["incidents"])
+def update_incident(incident_id:str,body:IncidentUpdate,user=Depends(require_roles("admin","analyst"))):
+    current=platform_store.get_incident(incident_id)
+    if not current:raise HTTPException(404,"Incident not found")
+    changes=body.model_dump(exclude_none=True)
+    if "assigned_to" in changes and changes["assigned_to"] and not platform_store.get_user(changes["assigned_to"]):
+        raise HTTPException(404,"Assigned user not found")
+    updated=platform_store.update_incident(incident_id,changes)
+    platform_store.audit(user["id"],"incident.updated","incident",incident_id,changes)
+    return updated
+
+
+@router.get("/audit",tags=["audit"])
+def audit(limit:int=100,user=Depends(require_roles("admin","analyst"))):
+    return platform_store.list_audit(max(1,min(limit,500)))
+
+
+@router.get("/reports/summary",tags=["reports"])
+def report_summary(user=Depends(current_user)):
+    alerts=alert_store.list();incidents=platform_store.list_incidents()
+    return {"generated_at":__import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+      "alerts_total":len(alerts),"alerts_by_severity":{s:sum(a.severity==s for a in alerts) for s in ["low","medium","high","critical"]},
+      "alerts_by_status":{s:sum(a.status==s for a in alerts) for s in ["new","investigating","resolved","false_positive"]},
+      "incidents_total":len(incidents),"incidents_open":sum(i["status"] not in ["resolved","closed"] for i in incidents),
+      "datasets_total":len(platform_store.list_datasets())}
+
+
+@router.get("/reports/summary.pdf",tags=["reports"])
+def report_pdf(user=Depends(require_roles("admin","analyst"))):
+    try:
+        from reportlab.lib.pagesizes import A4
+        from reportlab.pdfgen import canvas
+    except ImportError:raise HTTPException(501,"Install reportlab to enable PDF reports")
+    summary=report_summary(user)
+    buf=io.BytesIO();pdf=canvas.Canvas(buf,pagesize=A4)
+    pdf.setTitle("SentinelX Security Summary")
+    y=800;pdf.setFont("Helvetica-Bold",18);pdf.drawString(50,y,"SentinelX Security Summary");y-=35
+    pdf.setFont("Helvetica",10);pdf.drawString(50,y,"Generated: "+summary["generated_at"]);y-=30
+    for line in [f"Total alerts: {summary['alerts_total']}",f"Incidents: {summary['incidents_total']} (open: {summary['incidents_open']})",f"Datasets registered: {summary['datasets_total']}"]:
+        pdf.drawString(50,y,line);y-=20
+    y-=10;pdf.setFont("Helvetica-Bold",12);pdf.drawString(50,y,"Alert severity");y-=22;pdf.setFont("Helvetica",10)
+    for key,value in summary["alerts_by_severity"].items():pdf.drawString(60,y,f"{key.title()}: {value}");y-=17
+    y-=10;pdf.setFont("Helvetica-Bold",12);pdf.drawString(50,y,"Recent alerts");y-=22;pdf.setFont("Helvetica",8)
+    for alert in alerts_for_report():
+        text=f"{alert.id[:8]} | {alert.severity.upper()} | {alert.risk_score}/100 | {alert.source_ip} -> {alert.destination_ip}:{alert.destination_port}"
+        pdf.drawString(50,y,text[:115]);y-=14
+        if y<60:pdf.showPage();y=800;pdf.setFont("Helvetica",8)
+    pdf.save();buf.seek(0)
+    platform_store.audit(user["id"],"report.exported","report",details={"format":"pdf"})
+    return StreamingResponse(buf,media_type="application/pdf",headers={"Content-Disposition":"attachment; filename=sentinelx-summary.pdf"})
+
+
+def alerts_for_report():return alert_store.list()[:30]
