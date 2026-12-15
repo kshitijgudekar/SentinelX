@@ -92,6 +92,7 @@ def users(user=Depends(require_roles("admin"))):return platform_store.list_users
 @router.patch("/users/{user_id}",tags=["users"])
 def update_user(user_id:str,body:UserRoleUpdate,user=Depends(require_roles("admin"))):
     if user_id==user["id"] and body.is_active is False:raise HTTPException(400,"You cannot deactivate your own account")
+    if user_id==user["id"] and body.role not in (None,"admin"):raise HTTPException(400,"You cannot remove your own administrator role")
     target=platform_store.get_user(user_id)
     if not target:raise HTTPException(404,"User not found")
     updated=platform_store.update_user(user_id,body.role,body.is_active)
