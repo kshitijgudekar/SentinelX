@@ -116,12 +116,19 @@ async def upload_dataset(file:UploadFile=File(...),user=Depends(require_roles("a
     cols=[normalized[x] for x in required]
     clean=frame[cols].copy()
     for col in cols:clean[col]=pd.to_numeric(clean[col],errors="coerce")
-    clean=clean.dropna()
-    valid=int(len(clean))
-    if valid==0:raise HTTPException(422,"No valid numeric records found")
+    clean=clean.replace([float("inf"),float("-inf")],pd.NA).dropna()
+    if clean.empty:raise HTTPException(422,"No valid numeric records found")
+    port_col=normalized["destinationport"]
+    proto_col=normalized["protocolcode"]
+    feature_cols=[normalized[k] for k in ["connectioncount","failedconnections","bytestransferred","durationseconds"]]
+    valid_mask=clean[port_col].between(1,65535) & clean[proto_col].between(0,3)
+    for feature_col in feature_cols:valid_mask &= clean[feature_col]>=0
+    clean=clean[valid_mask]
+    if clean.empty:raise HTTPException(422,"No rows remain after validating feature ranges")
     raw_labels=clean[normalized["label"]]
     if not raw_labels.isin([0,1]).all():raise HTTPException(422,"Label must contain binary values 0 and 1")
     labels=raw_labels.astype(int)
+    valid=int(len(clean))
     counts=Counter("malicious" if int(x)==1 else "benign" for x in labels)
     # Persist uploaded CSV outside the public web root using a generated filename.
     dataset_dir=Path(__file__).resolve().parents[2] / "data" / "datasets"
