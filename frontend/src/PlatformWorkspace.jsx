@@ -6,8 +6,19 @@ export function LoginGate({onLogin}) {
   const [username,setUsername]=useState("");
   const [password,setPassword]=useState("");
   const [mode,setMode]=useState("login");
+  const [setupRequired,setSetupRequired]=useState(false);
+  const [setupChecked,setSetupChecked]=useState(false);
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    fetch(API+"/api/auth/setup-status")
+      .then(r=>r.ok?r.json():Promise.reject(new Error("setup status unavailable")))
+      .then(data=>{if(active){setSetupRequired(Boolean(data.setup_required));if(data.setup_required)setMode("bootstrap");}})
+      .catch(()=>{if(active)setSetupRequired(false);})
+      .finally(()=>{if(active)setSetupChecked(true);});
+    return ()=>{active=false;};
+  },[]);
   async function submit(e){
     e.preventDefault();setBusy(true);setError("");
     try{
@@ -15,6 +26,7 @@ export function LoginGate({onLogin}) {
       const response=await fetch(API+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,password,role:"admin"})});
       const data=await response.json();
       if(!response.ok)throw new Error(data.detail||"Authentication failed");
+      if(mode==="bootstrap")setSetupRequired(false);
       onLogin(data);
     }catch(err){setError(err.message)}finally{setBusy(false)}
   }
@@ -25,8 +37,8 @@ export function LoginGate({onLogin}) {
       <label style={{display:"block",marginTop:14}}>Password<input required type="password" minLength="12" value={password} onChange={e=>setPassword(e.target.value)} style={field}/></label>
       {error&&<p className="error-banner">{error}</p>}
       <button className="primary-btn" disabled={busy} style={{marginTop:18,width:"100%",justifyContent:"center"}}>{busy?"Please wait":mode==="bootstrap"?"Create first admin":"Sign in"}</button>
-      <button type="button" className="secondary-btn" style={{marginTop:10,width:"100%",justifyContent:"center"}} onClick={()=>{setMode(mode==="login"?"bootstrap":"login");setError("")}}>{mode==="login"?"First time? Create the initial admin account":"Back to sign in"}</button>
-      <p className="muted">Passwords must contain at least 12 characters. The first account becomes the administrator.</p>
+      {setupRequired&&setupChecked&&<button type="button" className="secondary-btn" style={{marginTop:10,width:"100%",justifyContent:"center"}} onClick={()=>{setMode(mode==="login"?"bootstrap":"login");setError("")}}>{mode==="login"?"First-time setup: create initial admin":"Back to sign in"}</button>}
+      <p className="muted">{setupRequired?"No administrator account exists yet. Create the initial administrator once.":"Sign in with an existing SentinelX account. New accounts can only be created by an administrator."} Passwords must contain at least 12 characters.</p>
     </form>
   </main>
 }
@@ -36,6 +48,7 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
   const [datasets,setDatasets]=useState([]);
   const [audit,setAudit]=useState([]);
   const [users,setUsers]=useState([]);
+  const adminCount=users.filter(u=>u.role==="admin").length;
   const [summary,setSummary]=useState(null);
   const [selectedIncident,setSelectedIncident]=useState(null);
   const [selectedAlertIds,setSelectedAlertIds]=useState([]);
@@ -111,6 +124,7 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
   async function createUser(e){
     e.preventDefault();setBusy(true);setMessage("");
     try{
+      if(newRole==="admin"&&adminCount>=2)throw new Error("The maximum of two administrator accounts has been reached.");
       const r=await fetch(API+"/api/auth/register",{method:"POST",headers,body:JSON.stringify({username:newUsername,password:newPassword,role:newRole})});
       const d=await r.json();if(!r.ok)throw new Error(d.detail||"Unable to create user");
       setNewUsername("");setNewPassword("");setMessage("User created: "+d.user.username);load();
@@ -154,6 +168,6 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
     </>}
     {tab==="Reports"&&<><p>Security summary from the current database.</p>{summary&&<div className="stats-grid"><div className="stat-card"><b>Total alerts</b><div className="stat-value">{summary.alerts_total}</div></div><div className="stat-card"><b>Incidents</b><div className="stat-value">{summary.incidents_total}</div></div><div className="stat-card"><b>Open incidents</b><div className="stat-value">{summary.incidents_open}</div></div><div className="stat-card"><b>Datasets</b><div className="stat-value">{summary.datasets_total}</div></div></div>}{user.role!=="viewer"&&<button className="primary-btn" onClick={downloadReport} disabled={busy}><Download size={15}/> Export security summary PDF</button>}</>}
     {tab==="Audit log"&&<div className="table-wrap"><table><thead><tr><th>TIME</th><th>USER</th><th>ACTION</th><th>RESOURCE</th><th>DETAILS</th></tr></thead><tbody>{audit.map(a=><tr key={a.id}><td>{new Date(a.created_at).toLocaleString()}</td><td>{a.username||"system"}</td><td>{a.action}</td><td>{a.resource_type} {a.resource_id||""}</td><td>{JSON.stringify(a.details)}</td></tr>)}{!audit.length&&<tr><td colSpan="5">No audit events.</td></tr>}</tbody></table></div>}
-    {tab==="User management"&&<><form onSubmit={createUser} style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:18}}><input required minLength="3" placeholder="Username" value={newUsername} onChange={e=>setNewUsername(e.target.value)} style={field}/><input required minLength="12" type="password" placeholder="Temporary password (12+ chars)" value={newPassword} onChange={e=>setNewPassword(e.target.value)} style={field}/><select value={newRole} onChange={e=>setNewRole(e.target.value)} style={field}><option value="analyst">Analyst</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select><button className="primary-btn" disabled={busy}>Create user</button></form><div className="table-wrap"><table><thead><tr><th>USERNAME</th><th>ROLE</th><th>ACTIVE</th><th>CREATED</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td><select value={u.role} onChange={e=>changeRole(u.id,e.target.value)} style={field}><option value="admin">Admin</option><option value="analyst">Analyst</option><option value="viewer">Viewer</option></select></td><td>{u.is_active?"Yes":"No"}</td><td>{new Date(u.created_at).toLocaleString()}</td></tr>)}{!users.length&&<tr><td colSpan="4">No users.</td></tr>}</tbody></table></div></>}
+    {tab==="User management"&&<><form onSubmit={createUser} style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:18}}><input required minLength="3" placeholder="Username" value={newUsername} onChange={e=>setNewUsername(e.target.value)} style={field}/><input required minLength="12" type="password" placeholder="Temporary password (12+ chars)" value={newPassword} onChange={e=>setNewPassword(e.target.value)} style={field}/><select value={newRole} onChange={e=>setNewRole(e.target.value)} style={field}><option value="analyst">Analyst</option><option value="viewer">Viewer</option><option value="admin" disabled={adminCount>=2}>Admin (maximum 2)</option></select><button className="primary-btn" disabled={busy||(newRole==="admin"&&adminCount>=2)}>Create user</button></form><p className="muted">Administrator accounts: {adminCount}/2. Analyst and Viewer accounts are not limited by this policy.</p><div className="table-wrap"><table><thead><tr><th>USERNAME</th><th>ROLE</th><th>ACTIVE</th><th>CREATED</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td><select value={u.role} onChange={e=>changeRole(u.id,e.target.value)} style={field}><option value="admin" disabled={adminCount>=2&&u.role!=="admin"}>Admin</option><option value="analyst">Analyst</option><option value="viewer">Viewer</option></select></td><td>{u.is_active?"Yes":"No"}</td><td>{new Date(u.created_at).toLocaleString()}</td></tr>)}{!users.length&&<tr><td colSpan="4">No users.</td></tr>}</tbody></table></div></>}
   </section>
 }
