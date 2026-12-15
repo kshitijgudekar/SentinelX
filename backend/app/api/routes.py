@@ -1,9 +1,10 @@
 from typing import Literal
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Body
 from pydantic import BaseModel
 from app.schemas.events import EventIn, AlertOut
 from app.services.detector import analyze_event
 from app.services.store import alert_store
+from app.services.zeek import normalize_zeek_conn
 
 router = APIRouter()
 
@@ -17,11 +18,25 @@ def health():
     return {"status": "ok", "service": "sentinelx-api", "stage": "mvp", "storage": "sqlite"}
 
 
-@router.post("/events", response_model=AlertOut, tags=["detection"])
-def create_event(event: EventIn):
+def _save_event(event: EventIn):
     alert = analyze_event(event)
     alert_store.insert(alert)
     return alert
+
+
+@router.post("/events", response_model=AlertOut, tags=["detection"])
+def create_event(event: EventIn):
+    return _save_event(event)
+
+
+@router.post("/ingest/zeek", response_model=AlertOut, tags=["ingestion"])
+def ingest_zeek(record: dict = Body(...)):
+    """Ingest one Zeek conn.log JSON record from an authorized sensor/replay."""
+    try:
+        event = normalize_zeek_conn(record)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _save_event(event)
 
 
 @router.get("/alerts", response_model=list[AlertOut], tags=["alerts"])
