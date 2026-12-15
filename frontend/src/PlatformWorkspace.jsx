@@ -37,6 +37,7 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
   const [audit,setAudit]=useState([]);
   const [users,setUsers]=useState([]);
   const [selectedIncident,setSelectedIncident]=useState(null);
+  const [selectedAlertIds,setSelectedAlertIds]=useState([]);
   const [notes,setNotes]=useState([]);
   const [noteText,setNoteText]=useState("");
   const [newUsername,setNewUsername]=useState("");
@@ -67,9 +68,9 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
   async function createIncident(e){
     e.preventDefault();setBusy(true);setMessage("");
     try{
-      const r=await fetch(API+"/api/incidents",{method:"POST",headers,body:JSON.stringify({title,description,severity,alert_ids:[]})});
+      const r=await fetch(API+"/api/incidents",{method:"POST",headers,body:JSON.stringify({title,description,severity,alert_ids:selectedAlertIds})});
       const d=await r.json();if(!r.ok)throw new Error(d.detail||"Could not create incident");
-      setTitle("");setDescription("");setMessage("Incident created: "+d.id);load();
+      setTitle("");setDescription("");setSelectedAlertIds([]);setMessage("Incident created: "+d.id);load();
     }catch(e){setMessage(e.message)}finally{setBusy(false)}
   }
   async function upload(e){
@@ -88,6 +89,13 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
       const d=await r.json();if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:JSON.stringify(d.detail));
       setMessage("Training completed. "+d.output);load();
     }catch(e){setMessage(e.message)}finally{setBusy(false)}
+  }
+  async function updateIncidentStatus(id,status){
+    try{
+      const r=await fetch(API+"/api/incidents/"+id,{method:"PATCH",headers,body:JSON.stringify({status})});
+      if(!r.ok)throw new Error((await r.text()).slice(0,200));
+      load();
+    }catch(e){setMessage(e.message)}
   }
   async function addNote(e){
     e.preventDefault();if(!selectedIncident)return;
@@ -131,9 +139,10 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
         <h3>Create incident</h3><input required minLength="3" placeholder="Incident title" value={title} onChange={e=>setTitle(e.target.value)} style={field}/>
         <textarea placeholder="Description and investigation notes" value={description} onChange={e=>setDescription(e.target.value)} style={{...field,minHeight:80}}/>
         <select value={severity} onChange={e=>setSeverity(e.target.value)} style={field}><option>low</option><option>medium</option><option>high</option><option>critical</option></select>
+        <div><b>Attach related alerts (optional)</b>{alerts.slice(0,30).map(a=><label key={a.id} style={{display:"block",fontSize:11,marginTop:6}}><input type="checkbox" checked={selectedAlertIds.includes(a.id)} onChange={e=>setSelectedAlertIds(old=>e.target.checked?[...old,a.id]:old.filter(id=>id!==a.id))}/> {a.severity.toUpperCase()} · {a.description.slice(0,90)}</label>)}</div>
         <button className="primary-btn" disabled={busy}><PlusCircle size={15}/> Create incident</button>
       </form>
-      <div className="table-wrap"><table><thead><tr><th>TITLE</th><th>SEVERITY</th><th>STATUS</th><th>CREATED</th></tr></thead><tbody>{incidents.map(i=><tr key={i.id}><td><button className="secondary-btn" onClick={()=>setSelectedIncident(i)}>{i.title}</button><small>{i.description}</small></td><td>{i.severity}</td><td>{i.status}</td><td>{new Date(i.created_at).toLocaleString()}</td></tr>)}{!incidents.length&&<tr><td colSpan="4">No incidents created yet.</td></tr>}</tbody></table></div>
+      <div className="table-wrap"><table><thead><tr><th>TITLE</th><th>SEVERITY</th><th>STATUS</th><th>CREATED</th></tr></thead><tbody>{incidents.map(i=><tr key={i.id}><td><button className="secondary-btn" onClick={()=>setSelectedIncident(i)}>{i.title}</button><small>{i.description}</small></td><td>{i.severity}</td><td><select value={i.status} onChange={e=>updateIncidentStatus(i.id,e.target.value)} style={{...field,width:140,padding:6}}><option value="open">Open</option><option value="investigating">Investigating</option><option value="contained">Contained</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select></td><td>{new Date(i.created_at).toLocaleString()}</td></tr>)}{!incidents.length&&<tr><td colSpan="4">No incidents created yet.</td></tr>}</tbody></table></div>
       {selectedIncident&&<article className="panel" style={{marginTop:18}}><div className="panel-heading"><h3>{selectedIncident.title} · Investigation notes</h3><button className="secondary-btn" onClick={()=>setSelectedIncident(null)}>Close</button></div><form onSubmit={addNote}><textarea value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Add analyst note..." required style={{...field,minHeight:70}}/><button className="primary-btn" disabled={busy} style={{marginTop:10}}>Add note</button></form>{notes.map(n=><p key={n.id}><b>{n.username}</b> · {new Date(n.created_at).toLocaleString()}<br/>{n.note}</p>)}</article>}
     </>}
     {tab==="Datasets"&&<>
