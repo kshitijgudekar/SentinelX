@@ -95,7 +95,8 @@ export default function App() {
     let active = true;
     fetch(`${API}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
       .then(async response => {
-        if (!response.ok) throw new Error("session-expired");
+        if (response.status === 401) throw new Error("session-expired");
+        if (!response.ok) throw new Error("api-unavailable");
         const current = await response.json();
         if (active) {
           setUser(current);
@@ -103,13 +104,17 @@ export default function App() {
           refresh();
         }
       })
-      .catch(() => {
+      .catch(error => {
         if (!active) return;
-        localStorage.removeItem("sentinelx_token");
-        localStorage.removeItem("sentinelx_user");
-        setToken("");
-        setUser(null);
-        setError("Your session expired. Please sign in again.");
+        if (error.message === "session-expired") {
+          localStorage.removeItem("sentinelx_token");
+          localStorage.removeItem("sentinelx_user");
+          setToken("");
+          setUser(null);
+          setError("Your session expired. Please sign in again.");
+        } else {
+          setError("Cannot verify your saved session. Start the API and refresh; your sign-in has been preserved.");
+        }
       });
     return () => { active = false; };
   }, [token]);
