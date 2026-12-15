@@ -39,6 +39,12 @@ class PlatformStore:
               uploaded_by TEXT NOT NULL, created_at TEXT NOT NULL, stored_name TEXT,
               FOREIGN KEY(uploaded_by) REFERENCES users(id)
             );
+            CREATE TABLE IF NOT EXISTS incident_notes(
+              id TEXT PRIMARY KEY, incident_id TEXT NOT NULL, user_id TEXT NOT NULL,
+              note TEXT NOT NULL, created_at TEXT NOT NULL,
+              FOREIGN KEY(incident_id) REFERENCES incidents(id) ON DELETE CASCADE,
+              FOREIGN KEY(user_id) REFERENCES users(id)
+            );
             CREATE TABLE IF NOT EXISTS audit_logs(
               id TEXT PRIMARY KEY, user_id TEXT, action TEXT NOT NULL,
               resource_type TEXT NOT NULL, resource_id TEXT, details TEXT NOT NULL,
@@ -120,6 +126,16 @@ class PlatformStore:
         with self._connect() as c:
             c.execute("UPDATE incidents SET "+",".join(f"{k}=?" for k in changes)+" WHERE id=?",(*changes.values(),iid))
         return self.get_incident(iid)
+
+    def add_incident_note(self,incident_id,user_id,note):
+        nid=str(uuid4())
+        with self._connect() as c:c.execute("INSERT INTO incident_notes VALUES(?,?,?,?,?)",(nid,incident_id,user_id,note,now()))
+        return {"id":nid,"incident_id":incident_id,"user_id":user_id,"note":note,"created_at":now()}
+
+    def list_incident_notes(self,incident_id):
+        with self._connect() as c:
+            rows=c.execute("SELECT n.*,u.username FROM incident_notes n JOIN users u ON u.id=n.user_id WHERE incident_id=? ORDER BY created_at",(incident_id,)).fetchall()
+        return [dict(r) for r in rows]
 
     def add_dataset(self, data):
         did=str(uuid4())
