@@ -81,3 +81,19 @@ def test_dataset_upload_validation():
 def test_event_ingestion_requires_authentication():
     response=client.post("/api/events",json={"description":"unauthenticated"})
     assert response.status_code==401
+
+
+def test_dataset_training_endpoint(tmp_path):
+    headers=_admin_headers()
+    rows=["connection_count,failed_connections,bytes_transferred,destination_port,protocol_code,duration_seconds,label"]
+    for index in range(80):
+        label=index%2
+        rows.append(f"{1 if not label else 100+index},{0 if not label else 10+index},{500+index if not label else 8000+index},"
+                    f"{443 if not label else 22},0,{1+index/100},{label}")
+    uploaded=client.post("/api/datasets/upload",headers=headers,
+      files={"file":("train.csv","\n".join(rows),"text/csv")})
+    assert uploaded.status_code==200, uploaded.text
+    dataset_id=uploaded.json()["id"]
+    trained=client.post(f"/api/datasets/{dataset_id}/train",headers=headers)
+    assert trained.status_code==200, trained.text
+    assert trained.json()["status"]=="trained"
