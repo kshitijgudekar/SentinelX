@@ -23,7 +23,7 @@ def normalize_suricata_event(record:dict)->EventIn:
     proto=PROTO.get(str(record["proto"]).lower(),"OTHER")
     signature=str(alert.get("signature") or record.get("event_type") or "Suricata event")
     # A Suricata alert is evidence of a signature match, not proof of compromise.
-    failed=1 if alert else 0
+    failed=0
     return EventIn(source_ip=source,destination_ip=destination,destination_port=port,
-      connection_count=max(1,packets),failed_connections=failed,bytes_transferred=max(0,byte_count),
+      connection_count=1,failed_connections=failed,bytes_transferred=max(0,byte_count),
       duration_seconds=duration,protocol=proto,description=("Suricata: "+signature)[:300])
