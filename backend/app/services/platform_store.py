@@ -15,9 +15,17 @@ class PlatformStore:
         with engine.connect() as c:
             return c.execute(select(func.count()).select_from(users)).scalar_one()
 
+    def admin_count(self):
+        with engine.connect() as c:
+            return c.execute(select(func.count()).select_from(users).where(users.c.role == "admin")).scalar_one()
+
     def create_user(self, username, password_hash, role="analyst"):
         uid=str(uuid4())
         with engine.begin() as c:
+            if role == "admin":
+                count = c.execute(select(func.count()).select_from(users).where(users.c.role == "admin")).scalar_one()
+                if count >= 2:
+                    raise ValueError("The maximum of two administrator accounts has been reached.")
             c.execute(insert(users).values(id=uid,username=username,password_hash=password_hash,
                 role=role,is_active=1,created_at=now()))
         return self.get_user(uid)
