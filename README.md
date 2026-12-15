@@ -1,76 +1,102 @@
 # SentinelX
 
-**Explainable AI-Based Adaptive Cyber Threat Detection and Incident Response Platform**
+**Explainable, AI-assisted cyber event triage and incident investigation platform** — a defensive academic project.
 
-SentinelX is a defensive cybersecurity web application designed to ingest network/security events, identify suspicious activity, explain model predictions, prioritize alerts, and support incident investigation.
+## Current implementation status
 
-## Project status
+This repository contains a runnable local MVP:
+- React + Vite security dashboard.
+- FastAPI event-ingestion, alert-list/detail, metrics and alert-status APIs.
+- SQLite persistence (alerts survive API restarts).
+- Transparent rules-based fallback detector.
+- Optional trained Random Forest + Isolation Forest inference when a model artifact is present.
+- Training script for a prepared, labelled flow CSV.
+- Pytest API checks.
 
-Stage 1: Foundation scaffold. This repository contains the application skeleton and a deterministic demo event-scoring pipeline. Trained ML models, SHAP explanations, PostgreSQL persistence, and Zeek/Suricata ingestion are planned stages—not completed capabilities yet.
+**Not yet implemented:** a validated CICIDS2017 preprocessing pipeline, SHAP explanations, live Zeek/Suricata ingestion, authentication/RBAC, PostgreSQL, production deployment hardening, and full incident case management. No trained model is committed. Until a model is trained and validated on a documented dataset, the default detector is a rules-based baseline. Do not present synthetic/demo events as real network detections.
 
-## Stack
+## Architecture
 
-- Frontend: React + Vite
-- Backend: Python + FastAPI
-- Initial event store: in-memory (development only)
-- Planned database: PostgreSQL
-- Planned ML: scikit-learn, XGBoost, Isolation Forest
-- Planned explainability: SHAP
-- Planned telemetry: Zeek or Suricata JSON logs
+Browser (React) → FastAPI → validation → hybrid detector → SQLite alert store → dashboard and analyst status workflow.
 
 ## Run on Windows
 
-Requirements: Python 3.11+, Node.js 20+, Git. VS Code is recommended.
-
 ### Backend
+Open PowerShell:
+```powershell
+cd backend
+py -3.14 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload
+```
+If you already created and activated `.venv`, skip the first two commands. API docs: http://127.0.0.1:8000/docs
 
-Open PowerShell in the repository:
+### Frontend (second terminal)
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+Open http://localhost:5173
 
-    cd backend
-    py -3.11 -m venv .venv
-    .\.venv\Scripts\Activate.ps1
-    python -m pip install --upgrade pip
-    pip install -r requirements.txt
-    uvicorn app.main:app --reload
+## Test backend
+From the `backend` folder with its virtual environment active:
+```powershell
+python -m pytest -q
+```
 
-If PowerShell blocks activation, run Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass in that terminal, then activate again.
+## Train the optional ML model
 
-API: http://127.0.0.1:8000  
-Swagger: http://127.0.0.1:8000/docs
+Prepare a labelled CSV with these feature columns:
+- `connection_count`: number of flows/connections in the aggregation window
+- `failed_connections`: failed connection count
+- `bytes_transferred`: bytes in the flow/window
+- `destination_port`: integer destination port
+- `protocol_code`: TCP=0, UDP=1, ICMP=2, OTHER=3
+- `duration_seconds`: flow/window duration
+- `label`: benign=0 or malicious=1
 
-### Frontend
+Map and document original dataset columns before training. Do not blindly rename unrelated CICIDS columns: define and validate aggregation semantics first.
+```powershell
+cd backend
+python train_model.py path\to\prepared_flows.csv
+```
+The model is written to `backend/app/models/sentinelx_model.joblib`. Restart the API after training. Review held-out precision, recall, F1, confusion matrix, ROC-AUC and false-positive rate. A random split alone can overstate generalization; prefer time/host-aware splits when possible.
 
-Open a second PowerShell terminal:
+## API quick reference
 
-    cd frontend
-    npm install
-    npm run dev
+- `GET /api/health`
+- `POST /api/events`
+- `GET /api/alerts`
+- `GET /api/alerts/{alert_id}`
+- `PATCH /api/alerts/{alert_id}/status` with `{"status":"investigating"}`
+- `GET /api/metrics`
 
-Open the Vite URL printed in the terminal (normally http://localhost:5173).
+Example event body:
+```json
+{
+  "source_ip": "192.0.2.45",
+  "destination_ip": "198.51.100.12",
+  "destination_port": 22,
+  "connection_count": 180,
+  "failed_connections": 24,
+  "bytes_transferred": 4096,
+  "protocol": "TCP",
+  "description": "Synthetic lab event"
+}
+```
 
-## Demo workflow
+## Safety and limitations
 
-1. Start both services.
-2. Open the dashboard.
-3. Select Generate demo event to submit a synthetic event.
-4. Review the risk score and reasons.
-5. Explore the API at /docs.
+Use public datasets, synthetic examples and systems for which you have explicit authorization. This MVP analyzes submitted metadata; it does not scan, exploit, block, or automatically respond to hosts. It is not a certified IDS/SIEM and should not be used as the sole basis for security decisions.
 
-Demo events are synthetic. The initial scorer is a transparent rule-based placeholder, not a trained AI model or production IDS.
+## Suggested next milestones
 
-## API
-
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | /api/health | Service health |
-| GET | /api/alerts | List recent alerts |
-| POST | /api/events | Analyze an event |
-| GET | /api/metrics | Dashboard summary |
-
-## Team
-
-- Member 1 — AI/ML: datasets, preprocessing, model training, evaluation, SHAP.
-- Member 2 — Backend: FastAPI, database, authentication, ingestion, API tests.
-- Member 3 — Frontend/integration: React dashboard, visualizations, incident workflow.
-
-See docs/IMPLEMENTATION_PLAN.md for the staged roadmap.
+1. Reproducible CICIDS2017 ingestion and feature mapping with data provenance.
+2. SHAP explanations with per-alert feature attribution and model version tracking.
+3. Zeek JSON log adapter and replay mode for authorized lab captures.
+4. PostgreSQL migrations, authentication, RBAC and audit log.
+5. Incident case management, evidence timeline and PDF export.
+6. Docker Compose, CI tests, security review and deployment documentation.
