@@ -5,6 +5,9 @@ from collections import Counter
 from typing import Literal
 import pandas as pd
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pathlib import Path
+from uuid import uuid4
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from app.services.security import hash_password, verify_password, issue_token, current_user, require_roles
@@ -12,6 +15,7 @@ from app.services.platform_store import platform_store
 from app.services.store import alert_store
 
 router=APIRouter()
+optional_bearer=HTTPBearer(auto_error=False)
 
 
 class RegisterIn(BaseModel):
@@ -47,7 +51,7 @@ class IncidentUpdate(BaseModel):
 
 
 @router.post("/auth/register",tags=["authentication"])
-def register(body:RegisterIn):
+def register(body:RegisterIn, credentials:HTTPAuthorizationCredentials|None=Depends(optional_bearer)):
     # First account bootstrap: first user is always admin. Later accounts require an admin token.
     if platform_store.user_count()==0:
         role="admin"
@@ -55,7 +59,7 @@ def register(body:RegisterIn):
         except Exception:raise HTTPException(409,"Username already exists")
         platform_store.audit(user["id"],"user.bootstrap","user",user["id"])
         return {"user":user,"access_token":issue_token(user),"token_type":"bearer"}
-    actor=current_user()
+    actor=current_user(credentials)
     if actor["role"]!="admin":raise HTTPException(403,"Only admins can create accounts")
     try:user=platform_store.create_user(body.username,hash_password(body.password),body.role)
     except Exception:raise HTTPException(409,"Username already exists")
@@ -113,6 +117,11 @@ async def upload_dataset(file:UploadFile=File(...),user=Depends(require_roles("a
     labels=clean[normalized["label"]].astype(int)
     if not labels.isin([0,1]).all():raise HTTPException(422,"Label must contain binary values 0 and 1")
     counts=Counter("malicious" if int(x)==1 else "benign" for x in labels)
+    # Persist uploaded CSV outside the public web root using a generated filename.
+    dataset_dir=Path(__file__).resolve().parents[2] / "data" / "datasets"
+    dataset_dir.mkdir(parents=True,exist_ok=True)
+    stored_name=f"{uuid4().hex}.csv"
+    (dataset_dir/stored_name).write_bytes(raw)
     rec=platform_store.add_dataset({"filename":file.filename[:255],"rows_total":rows_total,"rows_valid":valid,"status":"validated","label_counts":dict(counts),"uploaded_by":user["id"]})
     platform_store.audit(user["id"],"dataset.uploaded","dataset",rec["id"],{"filename":rec["filename"],"rows_valid":valid})
     return rec
