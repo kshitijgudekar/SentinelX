@@ -7,3 +7,5 @@ numpy>=2.0,<3.0
 pandas>=2.2,<4.0
 scikit-learn>=1.5,<2.0
 joblib>=1.4,<2.0
+python-multipart>=0.0.9,<1.0
+reportlab>=4.2,<5.0
