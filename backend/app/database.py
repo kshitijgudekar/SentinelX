@@ -1,7 +1,7 @@
 """Shared SQLAlchemy database configuration for SQLite and PostgreSQL."""
 import os
 from pathlib import Path
-from sqlalchemy import create_engine, MetaData, Table, Column, String, Integer, Text, ForeignKey, event
+from sqlalchemy import create_engine, MetaData, Table, Column, String, Integer, Text, ForeignKey, event, inspect, text
 
 _default_db = Path(__file__).resolve().parents[1] / "sentinelx.db"
 database_url = os.getenv("DATABASE_URL")
@@ -75,10 +75,16 @@ audit_logs = Table(
     Column("created_at", String(64), nullable=False),
 )
 
-metadata.create_all(engine)
 if engine.dialect.name == "sqlite":
     @event.listens_for(engine, "connect")
     def _enable_sqlite_foreign_keys(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
+
+metadata.create_all(engine)
+
+# Lightweight migration for SQLite files created by earlier SentinelX versions.
+if "stored_name" not in {column["name"] for column in inspect(engine).get_columns("datasets")}:
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE datasets ADD COLUMN stored_name VARCHAR(80)"))
