@@ -57,3 +57,13 @@ def test_unknown_alert_returns_404():
 def test_event_rejects_invalid_ip_address():
     response = client.post("/api/events", headers=HEADERS, json={"source_ip":"not-an-ip"})
     assert response.status_code == 422
+
+
+def test_cors_allows_bearer_authorization_header():
+    response = client.options("/api/alerts", headers={
+        "Origin":"http://localhost:5173",
+        "Access-Control-Request-Method":"GET",
+        "Access-Control-Request-Headers":"authorization"
+    })
+    assert response.status_code == 200
+    assert "authorization" in response.headers.get("access-control-allow-headers","").lower()
