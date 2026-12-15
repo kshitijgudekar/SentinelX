@@ -35,7 +35,7 @@ def _rule_score(event: EventIn):
         score += 15; reasons.append("Connection targets a commonly sensitive service port")
     if event.bytes_transferred >= 50_000_000:
         score += 10; reasons.append("Large data transfer volume")
-    if event.description.startswith("Suricata:"):
+    if event.description.startswith("Suricata alert:"):
         score += 25; reasons.append("Suricata source supplied a signature alert; validate signature context")
     return min(score, 100), reasons or ["No configured demo rule was triggered"]
 
