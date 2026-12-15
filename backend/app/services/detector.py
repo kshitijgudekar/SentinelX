@@ -35,6 +35,8 @@ def _rule_score(event: EventIn):
         score += 15; reasons.append("Connection targets a commonly sensitive service port")
     if event.bytes_transferred >= 50_000_000:
         score += 10; reasons.append("Large data transfer volume")
+    if event.description.startswith("Suricata:"):
+        score += 25; reasons.append("Suricata source supplied a signature alert; validate signature context")
     return min(score, 100), reasons or ["No configured demo rule was triggered"]
 
 
@@ -80,6 +82,8 @@ def analyze_event(event: EventIn) -> AlertOut:
                 else "medium" if score >= 30 else "low")
     return AlertOut(source_ip=event.source_ip, destination_ip=event.destination_ip,
                     destination_port=event.destination_port, protocol=event.protocol,
+                    connection_count=event.connection_count, failed_connections=event.failed_connections,
+                    bytes_transferred=event.bytes_transferred, duration_seconds=event.duration_seconds,
                     risk_score=score, severity=severity,
                     verdict="suspicious" if score >= 30 else "normal",
                     reasons=reasons, detector=detector_name, description=event.description)
