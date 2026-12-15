@@ -52,3 +52,8 @@ def test_alert_status_lifecycle():
 
 def test_unknown_alert_returns_404():
     assert client.get("/api/alerts/not-a-real-alert", headers=HEADERS).status_code == 404
+
+
+def test_event_rejects_invalid_ip_address():
+    response = client.post("/api/events", headers=HEADERS, json={"source_ip":"not-an-ip"})
+    assert response.status_code == 422
