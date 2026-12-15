@@ -68,8 +68,15 @@ def analyze_event(event: EventIn) -> AlertOut:
                 transformed = classifier[:-1].transform(vector)
                 explainer = shap.TreeExplainer(classifier.named_steps["model"])
                 shap_values = explainer.shap_values(transformed)
-                values = shap_values[1] if isinstance(shap_values, list) else shap_values
-                row_values = np.asarray(values).reshape(-1, len(FEATURES))[0]
+                if isinstance(shap_values, list):
+                    values = np.asarray(shap_values[1])
+                    row_values = values.reshape(-1, len(FEATURES))[0]
+                else:
+                    values = np.asarray(shap_values)
+                    if values.ndim == 3:
+                        row_values = values[0, :, 1] if values.shape[-1] > 1 else values[0, :, 0]
+                    else:
+                        row_values = values.reshape(-1, len(FEATURES))[0]
                 top = sorted(zip(FEATURES, row_values), key=lambda item: abs(float(item[1])), reverse=True)[:3]
                 reasons += [f"SHAP contribution — {name}: {float(value):+.4f}" for name, value in top]
             except Exception:
