@@ -1,0 +1,23 @@
+services:
+  api:
+    build:
+      context: ./backend
+    container_name: sentinelx-api
+    environment:
+      SENTINELX_DB: /data/sentinelx.db
+    volumes:
+      - sentinelx-data:/data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+  web:
+    build:
+      context: ./frontend
+    container_name: sentinelx-web
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+volumes:
+  sentinelx-data:
