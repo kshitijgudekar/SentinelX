@@ -60,6 +60,14 @@ Open http://localhost:5173. If your terminal is already inside frontend, do not 
 
 The first time you open the web app, choose “First time? Create the initial admin account”. Use a unique username and a password of at least 12 characters. The first account is always an admin. Later accounts can be created by an admin using the authenticated registration API.
 
+## Prepare UNSW-NB15
+
+From the backend folder:
+
+    python prepare_unsw.py "C:\\data\\UNSW_NB15_training-set.csv" "data\\unsw_train_prepared.csv"
+
+Upload the prepared file through Datasets or pass it to train_model.py. The adapter uses the official binary label and preserves explicit placeholder caveats for connection_count and failed_connections.
+
 ## Train a model with CICIDS2017
 
 1. Obtain the CICIDS2017 MachineLearningCSV flow export from the Canadian Institute for Cybersecurity official dataset page. Keep raw data outside Git.
