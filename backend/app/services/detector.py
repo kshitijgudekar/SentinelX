@@ -51,7 +51,15 @@ def analyze_event(event: EventIn) -> AlertOut:
                             PROTOCOL_CODE[event.protocol], event.duration_seconds]], dtype=float)
         try:
             classifier = model["classifier"]
-            probability = float(classifier.predict_proba(vector)[0][1]) * 100
+            rf_probability = float(classifier.predict_proba(vector)[0][1])
+            probability = rf_probability
+            xgb_probability = None
+            if model.get("xgboost_classifier") is not None:
+                try:
+                    xgb_probability = float(model["xgboost_classifier"].predict_proba(vector)[0][1])
+                    probability = 0.5 * rf_probability + 0.5 * xgb_probability
+                except Exception:
+                    xgb_probability = None
             anomaly = 0.0
             if "anomaly" in model:
                 raw = float(model["anomaly"].decision_function(vector)[0])
@@ -60,7 +68,12 @@ def analyze_event(event: EventIn) -> AlertOut:
             # R = 0.5C + 0.3A + 0.2T, where T is the contextual rule score.
             score = int(round(np.clip(0.50 * probability + 0.30 * anomaly + 0.20 * rule_score, 0, 100)))
             detector_name = "random-forest+isolation-forest"
-            reasons = [f"Random Forest malicious-class confidence: {probability:.1f}%",
+            if xgb_probability is not None:
+                detector_name = "random-forest+xgboost+isolation-forest"
+            reasons = [f"Random Forest malicious-class confidence: {rf_probability*100:.1f}%"]
+            if xgb_probability is not None:
+                reasons.append(f"XGBoost malicious-class confidence: {xgb_probability*100:.1f}%")
+            reasons += [f"Ensemble malicious-class confidence: {probability*100:.1f}%",
                        f"Isolation Forest normalized anomaly score: {anomaly:.1f}/100",
                        f"Contextual rule score: {rule_score}/100"] + reasons
             try:
