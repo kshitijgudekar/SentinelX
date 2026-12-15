@@ -7,7 +7,7 @@
 - React + Vite dark analyst workspace: Overview, Threat Alerts, Network Events, AI Detection, Data Sources, Datasets, Incidents, Reports, Audit Log and admin User Management.
 - First-admin bootstrap, login, eight-hour signed bearer tokens, PBKDF2 password hashing and admin/analyst/viewer role checks.
 - FastAPI normalized event submission, alert detail/filtering, status lifecycle and dashboard metrics.
-- SQLite persistence for alerts, users, incidents, analyst notes, datasets and audit records.
+- SQLAlchemy persistence for alerts, users, incidents, analyst notes, datasets and audit records; SQLite is the default and PostgreSQL is supported through DATABASE_URL.
 - Random Forest + Isolation Forest inference when a trained local artifact exists; transparent rules baseline otherwise.
 - Optional XGBoost training and optional SHAP TreeExplainer feature contributions.
 - Documented hybrid risk score: R=0.5C+0.3A+0.2T. Isolation Forest output is normalized anomaly evidence, not an attack probability.
@@ -77,13 +77,29 @@ For optional XGBoost and SHAP support:
 
     pip install -r requirements-ml.txt
 
+## PostgreSQL option
+
+Install the optional driver from the backend folder:
+
+    pip install -r requirements-postgres.txt
+
+Set DATABASE_URL in backend/.env, for example:
+
+    DATABASE_URL=postgresql+psycopg://sentinelx:your-password@localhost:5432/sentinelx
+
+The application creates its tables on startup. Use a managed migration process before production upgrades.
+
 ## Docker
 
 Create backend/.env as described above, then from the repository root:
 
     docker compose up --build
 
-Open http://localhost:5173 and API docs at http://localhost:8000/docs. SQLite persists in a Docker named volume.
+This uses SQLite in a named volume. For the optional PostgreSQL container:
+
+    docker compose -f docker-compose.yml -f docker-compose.postgres.yml up --build
+
+The Compose override uses a local demonstration password; replace it before any shared environment. Open http://localhost:5173 and API docs at http://localhost:8000/docs.
 
 ## Tests
 
