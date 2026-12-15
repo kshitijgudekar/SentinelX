@@ -42,6 +42,10 @@ class IncidentIn(BaseModel):
     alert_ids:list[str]=Field(default_factory=list,max_length=100)
 
 
+class IncidentNoteIn(BaseModel):
+    note:str=Field(min_length=1,max_length=5000)
+
+
 class IncidentUpdate(BaseModel):
     title:str|None=Field(default=None,min_length=3,max_length=160)
     description:str|None=Field(default=None,max_length=3000)
@@ -158,9 +162,32 @@ def update_incident(incident_id:str,body:IncidentUpdate,user=Depends(require_rol
     return updated
 
 
+@router.get("/incidents/{incident_id}/notes",tags=["incidents"])
+def incident_notes(incident_id:str,user=Depends(current_user)):
+    if not platform_store.get_incident(incident_id):raise HTTPException(404,"Incident not found")
+    return platform_store.list_incident_notes(incident_id)
+
+
+@router.post("/incidents/{incident_id}/notes",tags=["incidents"])
+def add_incident_note(incident_id:str,body:IncidentNoteIn,user=Depends(require_roles("admin","analyst"))):
+    if not platform_store.get_incident(incident_id):raise HTTPException(404,"Incident not found")
+    note=platform_store.add_incident_note(incident_id,user["id"],body.note)
+    platform_store.audit(user["id"],"incident.note_added","incident",incident_id)
+    return note
+
+
 @router.get("/audit",tags=["audit"])
 def audit(limit:int=100,user=Depends(require_roles("admin","analyst"))):
     return platform_store.list_audit(max(1,min(limit,500)))
+
+
+@router.get("/dashboard/summary",tags=["dashboard"])
+def dashboard_summary(user=Depends(current_user)):
+    alerts=alert_store.list()
+    incidents=platform_store.list_incidents()
+    return {"total_alerts":len(alerts),"critical_alerts":sum(a.severity=="critical" for a in alerts),
+      "open_incidents":sum(i["status"] not in ["resolved","closed"] for i in incidents),
+      "by_severity":{s:sum(a.severity==s for a in alerts) for s in ["low","medium","high","critical"]}}
 
 
 @router.get("/reports/summary",tags=["reports"])
