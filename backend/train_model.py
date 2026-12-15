@@ -74,6 +74,12 @@ def main():
         optional_xgb.fit(x_train, y_train)
     except ImportError:
         print("XGBoost not installed; Random Forest remains the supervised model.")
+    if optional_xgb is not None:
+        xgb_predictions = optional_xgb.predict(x_test)
+        print("Optional XGBoost evaluation:")
+        print(classification_report(y_test, xgb_predictions, target_names=["benign", "malicious"]))
+        print(f"XGBoost accuracy: {accuracy_score(y_test, xgb_predictions):.4f}")
+        print(f"XGBoost F1: {f1_score(y_test, xgb_predictions, zero_division=0):.4f}")
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump({"classifier": classifier, "anomaly": anomaly,
@@ -85,8 +91,12 @@ def main():
     print(f"Precision: {precision_score(y_test, predictions, zero_division=0):.4f}")
     print(f"Recall: {recall_score(y_test, predictions, zero_division=0):.4f}")
     print(f"F1: {f1_score(y_test, predictions, zero_division=0):.4f}")
+    matrix = confusion_matrix(y_test, predictions, labels=[0, 1])
     print("Confusion matrix [benign, malicious]:")
-    print(confusion_matrix(y_test, predictions))
+    print(matrix)
+    tn, fp, fn, tp = matrix.ravel()
+    false_positive_rate = fp / (fp + tn) if (fp + tn) else 0.0
+    print(f"False-positive rate: {false_positive_rate:.4f}")
     try:
         print(f"ROC-AUC: {roc_auc_score(y_test, probabilities):.4f}")
     except ValueError:
