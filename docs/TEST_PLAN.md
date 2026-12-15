@@ -41,7 +41,7 @@ Do not use synthetic demo alerts as ML test data. Record dataset source, version
 
 ## Known limitations to test and disclose
 
-- Current persistence is SQLite, not PostgreSQL.
+- SQLite is the default. PostgreSQL support is available through SQLAlchemy and DATABASE_URL; validate the PostgreSQL deployment configuration separately before production use.
 - CSV upload validates and registers a prepared file; it does not convert arbitrary CICIDS/UNSW raw CSV schemas automatically. Use the documented CICIDS adapter first.
 - connection_count=1 and failed_connections=0 in the CICIDS adapter are placeholders, not observed per-flow counts.
 - Zeek/Suricata endpoints accept records; sensor installation, secure transport, batching and streaming are outside this MVP.
