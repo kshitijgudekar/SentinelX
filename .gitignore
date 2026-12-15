@@ -20,3 +20,6 @@ ml/data/
 *.joblib
 *.pkl
 *.model
+*.db
+*.sqlite
+*.sqlite3
