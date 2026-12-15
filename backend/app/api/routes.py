@@ -5,6 +5,7 @@ from app.schemas.events import EventIn, AlertOut
 from app.services.detector import analyze_event
 from app.services.store import alert_store
 from app.services.zeek import normalize_zeek_conn
+from app.services.suricata import normalize_suricata_event
 
 router = APIRouter()
 
@@ -39,9 +40,22 @@ def ingest_zeek(record: dict = Body(...)):
     return _save_event(event)
 
 
+@router.post("/ingest/suricata", response_model=AlertOut, tags=["ingestion"])
+def ingest_suricata(record: dict = Body(...)):
+    """Ingest one Suricata eve.json record from an authorized sensor/replay."""
+    try:
+        event = normalize_suricata_event(record)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return _save_event(event)
+
+
 @router.get("/alerts", response_model=list[AlertOut], tags=["alerts"])
-def list_alerts():
-    return alert_store.list()
+def list_alerts(severity: str | None = None, status: str | None = None, limit: int = 200):
+    alerts = alert_store.list()
+    if severity in {"low","medium","high","critical"}: alerts = [a for a in alerts if a.severity == severity]
+    if status in {"new","investigating","resolved","false_positive"}: alerts = [a for a in alerts if a.status == status]
+    return alerts[:max(1,min(limit,500))]
 
 
 @router.get("/alerts/{alert_id}", response_model=AlertOut, tags=["alerts"])
