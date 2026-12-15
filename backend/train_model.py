@@ -6,7 +6,6 @@ destination_port, protocol_code, duration_seconds, label.
 """
 import argparse
 from pathlib import Path
-import json
 import joblib
 import pandas as pd
 from sklearn.ensemble import IsolationForest, RandomForestClassifier
@@ -35,7 +34,6 @@ def load_datasets(source: Path):
         if missing:
             raise SystemExit(f"{path.name} is missing required columns: {', '.join(sorted(missing))}")
         frame = frame[FEATURES + ["label"]].copy()
-        frame["_source_file"] = path.name
         frames.append(frame)
         print(f"Loaded {len(frame):,} rows from {path.name}")
     combined = pd.concat(frames, ignore_index=True)
@@ -60,8 +58,7 @@ def main():
         y = pd.to_numeric(raw_y, errors="coerce")
     if y.isna().any() or not y.isin([0, 1]).all():
         raise SystemExit("The label column must contain only binary benign=0 and malicious=1 values.")
-    valid = y.notna()
-    x, y = x.loc[valid], y.loc[valid].astype(int)
+    x, y = x, y.astype(int)
     finite = x.notna().all(axis=1)
     x, y = x.loc[finite], y.loc[finite]
     if y.nunique() != 2:
@@ -69,7 +66,6 @@ def main():
     if len(y) < 20 or y.value_counts().min() < 2:
         raise SystemExit("At least 20 valid rows and at least 2 rows in each class are required.")
 
-    # Remove exact feature/label duplicates so repeated rows across files do not inflate scores.
     clean = x.copy()
     clean["label"] = y
     before = len(clean)
@@ -99,16 +95,20 @@ def main():
     scores = anomaly.decision_function(x_train)
     anomaly_bounds = (float(pd.Series(scores).quantile(0.01)), float(pd.Series(scores).quantile(0.99)))
 
-    output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
+    matrix = confusion_matrix(y_test, predictions, labels=[0, 1])
+    tn, fp, fn, tp = (int(value) for value in matrix.ravel())
+    false_positive_rate = float(fp / (fp + tn)) if (fp + tn) else 0.0
     metrics = {
         "accuracy": float(accuracy_score(y_test, predictions)),
         "precision": float(precision_score(y_test, predictions, zero_division=0)),
         "recall": float(recall_score(y_test, predictions, zero_division=0)),
         "f1": float(f1_score(y_test, predictions, zero_division=0)),
         "roc_auc": float(roc_auc_score(y_test, probabilities)),
-        "confusion_matrix": confusion_matrix(y_test, predictions, labels=[0, 1]).tolist(),
+        "false_positive_rate": false_positive_rate,
+        "confusion_matrix": matrix.tolist(),
     }
+    output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump({
         "classifier": classifier, "anomaly": anomaly, "features": FEATURES,
         "training_rows": int(len(x_train)), "test_rows": int(len(x_test)),
@@ -129,6 +129,7 @@ def main():
     print(f"Recall: {metrics['recall']:.4f}")
     print(f"F1: {metrics['f1']:.4f}")
     print(f"ROC-AUC: {metrics['roc_auc']:.4f}")
+    print(f"False-positive rate: {metrics['false_positive_rate']:.4f}")
     print("Confusion matrix [benign, malicious]:")
     print(metrics["confusion_matrix"])
     print(f"Saved model: {output}")
