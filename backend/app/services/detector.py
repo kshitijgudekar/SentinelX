@@ -53,11 +53,25 @@ def analyze_event(event: EventIn) -> AlertOut:
             anomaly = 0.0
             if "anomaly" in model:
                 raw = float(model["anomaly"].decision_function(vector)[0])
-                anomaly = float(np.clip((0.15 - raw) * 180, 0, 100))
-            score = int(round(np.clip(0.65 * probability + 0.20 * anomaly + 0.15 * rule_score, 0, 100)))
+                low, high = model.get("anomaly_bounds", (-0.2, 0.2))
+                anomaly = float(np.clip((high - raw) / max(high - low, 1e-9) * 100, 0, 100))
+            # R = 0.5C + 0.3A + 0.2T, where T is the contextual rule score.
+            score = int(round(np.clip(0.50 * probability + 0.30 * anomaly + 0.20 * rule_score, 0, 100)))
             detector_name = "random-forest+isolation-forest"
-            reasons = [f"Random Forest malicious probability: {probability:.1f}%",
-                       f"Isolation Forest anomaly contribution: {anomaly:.1f}/100"] + reasons
+            reasons = [f"Random Forest malicious-class confidence: {probability:.1f}%",
+                       f"Isolation Forest normalized anomaly score: {anomaly:.1f}/100",
+                       f"Contextual rule score: {rule_score}/100"] + reasons
+            try:
+                import shap
+                transformed = classifier[:-1].transform(vector)
+                explainer = shap.TreeExplainer(classifier.named_steps["model"])
+                shap_values = explainer.shap_values(transformed)
+                values = shap_values[1] if isinstance(shap_values, list) else shap_values
+                row_values = np.asarray(values).reshape(-1, len(FEATURES))[0]
+                top = sorted(zip(FEATURES, row_values), key=lambda item: abs(float(item[1])), reverse=True)[:3]
+                reasons += [f"SHAP contribution — {name}: {float(value):+.4f}" for name, value in top]
+            except Exception:
+                reasons.append("SHAP explanation unavailable; confidence and detector evidence shown instead")
         except Exception:
             # A malformed/stale artifact must not make ingestion unavailable.
             score, detector_name = rule_score, "transparent-rules-v1 (model fallback)"
