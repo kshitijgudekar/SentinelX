@@ -69,6 +69,14 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
       setMessage("Dataset validated: "+d.rows_valid+" of "+d.rows_total+" rows are usable.");load();
     }catch(e){setMessage(e.message)}finally{setBusy(false);e.target.value=""}
   }
+  async function trainDataset(id){
+    setBusy(true);setMessage("");
+    try{
+      const r=await fetch(API+"/api/datasets/"+id+"/train",{method:"POST",headers:{Authorization:"Bearer "+token}});
+      const d=await r.json();if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:JSON.stringify(d.detail));
+      setMessage("Training completed. "+d.output);load();
+    }catch(e){setMessage(e.message)}finally{setBusy(false)}
+  }
   async function downloadReport(){
     setBusy(true);setMessage("");
     try{
@@ -94,7 +102,7 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
     {tab==="Datasets"&&<>
       <p>Upload a labelled CSV using the documented SentinelX model schema. Maximum 20 MB and 250,000 parsed rows. Upload validates and registers the dataset; it does not automatically train a model.</p>
       <label className="primary-btn" style={{cursor:"pointer",margin:"10px 0 20px"}}><FileUp size={15}/> Choose CSV<input type="file" accept=".csv,text/csv" onChange={upload} hidden/></label>
-      <div className="table-wrap"><table><thead><tr><th>FILE</th><th>ROWS</th><th>VALID</th><th>LABEL COUNTS</th><th>STATUS</th></tr></thead><tbody>{datasets.map(d=><tr key={d.id}><td>{d.filename}</td><td>{d.rows_total}</td><td>{d.rows_valid}</td><td>{JSON.stringify(d.label_counts)}</td><td>{d.status}</td></tr>)}{!datasets.length&&<tr><td colSpan="5">No datasets registered.</td></tr>}</tbody></table></div>
+      <div className="table-wrap"><table><thead><tr><th>FILE</th><th>ROWS</th><th>VALID</th><th>LABEL COUNTS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{datasets.map(d=><tr key={d.id}><td>{d.filename}</td><td>{d.rows_total}</td><td>{d.rows_valid}</td><td>{JSON.stringify(d.label_counts)}</td><td>{d.status}</td><td>{user.role==="admin"&&<button className="secondary-btn" disabled={busy||d.status==="trained"} onClick={()=>trainDataset(d.id)}>Train model</button>}</td></tr>)}{!datasets.length&&<tr><td colSpan="5">No datasets registered.</td></tr>}</tbody></table></div>
     </>}
     {tab==="Reports"&&<><p>Generate a PDF snapshot of alert severity, workflow status, incidents and registered datasets.</p><button className="primary-btn" onClick={downloadReport} disabled={busy}><Download size={15}/> Export security summary PDF</button></>}
     {tab==="Audit log"&&<div className="table-wrap"><table><thead><tr><th>TIME</th><th>USER</th><th>ACTION</th><th>RESOURCE</th><th>DETAILS</th></tr></thead><tbody>{audit.map(a=><tr key={a.id}><td>{new Date(a.created_at).toLocaleString()}</td><td>{a.username||"system"}</td><td>{a.action}</td><td>{a.resource_type} {a.resource_id||""}</td><td>{JSON.stringify(a.details)}</td></tr>)}{!audit.length&&<tr><td colSpan="5">No audit events.</td></tr>}</tbody></table></div>}
