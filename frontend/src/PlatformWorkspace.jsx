@@ -97,6 +97,14 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
       setMessage("Dataset validated: "+d.rows_valid+" of "+d.rows_total+" rows are usable.");load();
     }catch(e){setMessage(e.message)}finally{setBusy(false);e.target.value=""}
   }
+  async function trainRepository(){
+    setBusy(true);setMessage("");
+    try{
+      const r=await fetch(API+"/api/datasets/train-repository",{method:"POST",headers});
+      const d=await r.json();if(!r.ok)throw new Error(typeof d.detail==="string"?d.detail:JSON.stringify(d.detail));
+      setMessage("Combined model trained from "+d.files.length+" repository CSV files. "+d.output);
+    }catch(e){setMessage(e.message)}finally{setBusy(false)}
+  }
   async function trainDataset(id){
     setBusy(true);setMessage("");
     try{
@@ -163,6 +171,7 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
     </>}
     {tab==="Datasets"&&<>
       <p>Upload a labelled CSV using the documented SentinelX model schema. Maximum 20 MB and 250,000 parsed rows. Upload validates and registers the dataset; it does not automatically train a model.</p>
+      {user.role==="admin"&&<button className="primary-btn" onClick={trainRepository} disabled={busy} style={{margin:"8px 0 14px"}}>Train combined model from repository datasets</button>}
       {user.role!=="viewer"&&<label className="primary-btn" style={{cursor:"pointer",margin:"10px 0 20px"}}><FileUp size={15}/> Choose CSV<input type="file" accept=".csv,text/csv" onChange={upload} hidden/></label>}
       <div className="table-wrap"><table><thead><tr><th>FILE</th><th>ROWS</th><th>VALID</th><th>LABEL COUNTS</th><th>STATUS</th><th>ACTION</th></tr></thead><tbody>{datasets.map(d=><tr key={d.id}><td>{d.filename}</td><td>{d.rows_total}</td><td>{d.rows_valid}</td><td>{JSON.stringify(d.label_counts)}</td><td>{d.status}</td><td>{user.role==="admin"&&<button className="secondary-btn" disabled={busy||d.status==="trained"} onClick={()=>trainDataset(d.id)}>Train model</button>}</td></tr>)}{!datasets.length&&<tr><td colSpan="5">No datasets registered.</td></tr>}</tbody></table></div>
     </>}
