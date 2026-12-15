@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import PlatformWorkspace, { LoginGate } from "./PlatformWorkspace";
 import {
   Activity, AlertTriangle, BrainCircuit, CircleCheck, Clock3, Database,
   Network, Plus, RefreshCw, Shield, ShieldAlert, Siren, Wifi,
@@ -17,6 +18,8 @@ function StatCard({ title, value, note, icon: Icon, tone = "blue" }) {
 }
 
 export default function App() {
+  const [token,setToken] = useState(() => localStorage.getItem("sentinelx_token") || "");
+  const [user,setUser] = useState(() => { try{return JSON.parse(localStorage.getItem("sentinelx_user")||"null")}catch{return null} });
   const [alerts, setAlerts] = useState([]);
   const [metrics, setMetrics] = useState({ total_alerts: 0, by_severity: { low: 0, medium: 0, high: 0, critical: 0 } });
   const [loading, setLoading] = useState(false);
@@ -27,7 +30,9 @@ export default function App() {
   const navItems = [
     { label: "Overview", icon: Activity }, { label: "Threat alerts", icon: ShieldAlert },
     { label: "Network events", icon: Network }, { label: "AI detection", icon: BrainCircuit },
-    { label: "Data sources", icon: Database },
+    { label: "Data sources", icon: Database }, { label: "Datasets", icon: Database },
+    { label: "Incidents", icon: Siren }, { label: "Reports", icon: Activity },
+    { label: "Audit log", icon: Clock3 }, ...(user?.role === "admin" ? [{label:"User management",icon:Shield}] : []),
   ];
 
   async function refresh() {
@@ -85,7 +90,17 @@ export default function App() {
     }
   }
 
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { if(token) refresh(); }, [token]);
+  function handleLogin(data) {
+    localStorage.setItem("sentinelx_token",data.access_token);
+    localStorage.setItem("sentinelx_user",JSON.stringify(data.user));
+    setToken(data.access_token);setUser(data.user);
+  }
+  function logout() {
+    localStorage.removeItem("sentinelx_token");localStorage.removeItem("sentinelx_user");
+    setToken("");setUser(null);setSelectedAlert(null);
+  }
+  if (!token || !user) return <LoginGate onLogin={handleLogin}/>;
   const chartData = useMemo(() => {
     const buckets = Array.from({ length: 7 }, (_, i) => ({ day: `T-${6 - i}`, alerts: 0 }));
     alerts.forEach((a, i) => { buckets[Math.max(0, 6 - i)].alerts += 1; });
@@ -103,7 +118,7 @@ export default function App() {
 
     <main className="main-content">
       <header className="topbar"><div><span className="eyebrow">SECURITY OPERATIONS / {activeTab.toUpperCase()}</span><h1>{activeTab === "Overview" ? "Security overview" : activeTab}</h1></div>
-        <div className="top-actions"><span className="live-label"><i/> DEMO ENVIRONMENT</span><button className="secondary-btn" onClick={refresh} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
+        <div className="top-actions"><span className="live-label"><i/> {user.username} · {user.role}</span><button className="secondary-btn" onClick={refresh} disabled={loading}><RefreshCw size={15}/> Refresh</button><button className="secondary-btn" onClick={logout}>Sign out</button></div>
       </header>
       {error && <div className="error-banner"><AlertTriangle size={17}/>{error}</div>}
       <section className="welcome-row"><div><h2>Threat monitoring</h2><p>Monitor submitted events and investigate suspicious activity.</p></div><button className="primary-btn" onClick={generateDemo} disabled={loading}><Plus size={16}/> {loading ? "Working..." : "Generate demo event"}</button></section>
@@ -133,6 +148,7 @@ export default function App() {
       {activeTab === "Network events" && <section className="panel alerts-panel"><div className="panel-heading"><div><h3>Network event records</h3><p>Network events currently represented by submitted and analyzed alerts.</p></div><span className="panel-tag">{alerts.length} EVENTS</span></div><div className="table-wrap"><table><thead><tr><th>SOURCE IP</th><th>DESTINATION IP</th><th>PORT</th><th>PROTOCOL</th><th>CONNECTIONS</th><th>DESCRIPTION</th></tr></thead><tbody>{alerts.length === 0 ? <tr><td colSpan="6" className="empty-state">No network events recorded yet.</td></tr> : alerts.map(a => <tr key={a.id}><td className="mono">{a.source_ip}</td><td className="mono">{a.destination_ip}</td><td>{a.destination_port}</td><td>{a.protocol || "—"}</td><td>{a.connection_count ?? "—"}</td><td>{a.description}</td></tr>)}</tbody></table></div></section>}
       {activeTab === "AI detection" && <section className="content-grid"><article className="panel"><div className="panel-heading"><div><h3>Detection engine</h3><p>Current SentinelX analysis pipeline</p></div></div><h2>Hybrid detection</h2><p>Rule-based detection is available as the fallback. If a trained model artifact is present, Random Forest classification and Isolation Forest anomaly scoring can contribute to the risk score.</p><div className="severity-row"><span>Rules engine</span><span className="severity low">Available</span></div><div className="severity-row"><span>Random Forest</span><span className="severity medium">Optional trained model</span></div><div className="severity-row"><span>Isolation Forest</span><span className="severity medium">Optional trained model</span></div></article><article className="panel"><div className="panel-heading"><div><h3>Detection summary</h3><p>Based on currently stored alerts</p></div></div><StatCard title="Analyzed alerts" value={metrics.total_alerts} note="Stored detection results" icon={BrainCircuit}/><p>Risk scores and severity labels are produced by the backend detector. Model explainability with SHAP is planned, not yet enabled.</p></article></section>}
       {activeTab === "Data sources" && <section className="content-grid"><article className="panel"><div className="panel-heading"><div><h3>Available input</h3><p>Current development configuration</p></div></div><div className="severity-row"><span>Dashboard demo events</span><span className="severity low">Available</span></div><div className="severity-row"><span>REST API event submission</span><span className="severity low">Available</span></div><div className="severity-row"><span>CSV model training input</span><span className="severity medium">Manual preparation</span></div></article><article className="panel"><div className="panel-heading"><div><h3>Planned integrations</h3><p>Not connected in this MVP</p></div></div><p>CICIDS2017 / UNSW-NB15 datasets</p><p>Zeek network telemetry</p><p>Suricata alert ingestion</p><p>PostgreSQL storage</p></article></section>}
+      {["Incidents","Datasets","Reports","Audit log","User management"].includes(activeTab) && <PlatformWorkspace tab={activeTab} token={token} user={user} alerts={alerts}/>}
       <footer><span>SentinelX · Defensive security research project</span><span><span className="footer-dot"/> Transparent demo rules · Not production IDS</span></footer>
     </main>
   </div>;
