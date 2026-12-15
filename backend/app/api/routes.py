@@ -1,4 +1,6 @@
+from typing import Literal
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 from app.schemas.events import EventIn, AlertOut
 from app.services.detector import analyze_event
 from app.services.store import alert_store
@@ -6,9 +8,13 @@ from app.services.store import alert_store
 router = APIRouter()
 
 
+class StatusUpdate(BaseModel):
+    status: Literal["new", "investigating", "resolved", "false_positive"]
+
+
 @router.get("/health", tags=["system"])
 def health():
-    return {"status": "ok", "service": "sentinelx-api", "stage": "foundation"}
+    return {"status": "ok", "service": "sentinelx-api", "stage": "mvp", "storage": "sqlite"}
 
 
 @router.post("/events", response_model=AlertOut, tags=["detection"])
@@ -31,10 +37,20 @@ def get_alert(alert_id: str):
     return alert
 
 
+@router.patch("/alerts/{alert_id}/status", response_model=AlertOut, tags=["alerts"])
+def update_alert_status(alert_id: str, update: StatusUpdate):
+    alert = alert_store.update_status(alert_id, update.status)
+    if alert is None:
+        raise HTTPException(status_code=404, detail="Alert not found")
+    return alert
+
+
 @router.get("/metrics", tags=["dashboard"])
 def metrics():
     alerts = alert_store.list()
     counts = {"low": 0, "medium": 0, "high": 0, "critical": 0}
     for alert in alerts:
         counts[alert.severity] += 1
-    return {"total_alerts": len(alerts), "by_severity": counts}
+    return {"total_alerts": len(alerts), "by_severity": counts,
+            "suspicious": sum(a.verdict == "suspicious" for a in alerts),
+            "open_investigations": sum(a.status == "investigating" for a in alerts)}
