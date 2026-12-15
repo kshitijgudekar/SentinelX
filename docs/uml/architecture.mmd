@@ -1,0 +1,12 @@
+flowchart TD
+  A[CSV / Zeek / Suricata] --> B[FastAPI ingestion]
+  B --> C[Validation and preprocessing]
+  C --> D[Random Forest / optional XGBoost]
+  C --> E[Isolation Forest]
+  D --> F[Hybrid risk scoring]
+  E --> F
+  F --> G[Optional SHAP evidence]
+  G --> H[SQLAlchemy persistence]
+  H --> I[Alerts and incidents]
+  I --> J[React analyst workspace]
+  J --> K[Audit and PDF reports]
