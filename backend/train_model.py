@@ -31,7 +31,7 @@ def main():
     missing = set(FEATURES + ["label"]) - set(frame.columns)
     if missing:
         raise SystemExit(f"Missing required columns: {', '.join(sorted(missing))}")
-    x = frame[FEATURES].apply(pd.to_numeric, errors="coerce")
+    x = frame[FEATURES].apply(pd.to_numeric, errors="coerce").replace([float("inf"), float("-inf")], pd.NA)
     raw_y = frame["label"]
     if raw_y.dtype == object:
         y = raw_y.astype(str).str.strip().str.lower().map(
@@ -39,6 +39,8 @@ def main():
             1 if v in {"1", "malicious", "attack", "true"} else None)
     else:
         y = pd.to_numeric(raw_y, errors="coerce")
+    if y.isna().any() or not y.isin([0, 1]).all():
+        raise SystemExit("The label column must contain only binary benign=0 and malicious=1 values.")
     valid = y.notna()
     x, y = x.loc[valid], y.loc[valid].astype(int)
     if y.nunique() != 2:
