@@ -70,12 +70,13 @@ def analyze_event(event: EventIn) -> AlertOut:
             detector_name = "random-forest+isolation-forest"
             if xgb_probability is not None:
                 detector_name = "random-forest+xgboost+isolation-forest"
-            reasons = [f"Random Forest malicious-class confidence: {rf_probability*100:.1f}%"]
+            model_reasons = [f"Random Forest malicious-class confidence: {rf_probability*100:.1f}%"]
             if xgb_probability is not None:
-                reasons.append(f"XGBoost malicious-class confidence: {xgb_probability*100:.1f}%")
-            reasons += [f"Ensemble malicious-class confidence: {probability*100:.1f}%",
-                       f"Isolation Forest normalized anomaly score: {anomaly:.1f}/100",
-                       f"Contextual rule score: {rule_score}/100"] + reasons
+                model_reasons.append(f"XGBoost malicious-class confidence: {xgb_probability*100:.1f}%")
+            model_reasons += [f"Ensemble malicious-class confidence: {probability*100:.1f}%",
+                              f"Isolation Forest normalized anomaly score: {anomaly:.1f}/100",
+                              f"Contextual rule score: {rule_score}/100"]
+            reasons = model_reasons + reasons
             try:
                 import shap
                 transformed = classifier[:-1].transform(vector)
