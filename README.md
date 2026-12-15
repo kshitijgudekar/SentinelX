@@ -1,138 +1,122 @@
 # SentinelX
 
-**Explainable, AI-assisted cyber event triage and incident investigation platform** — a defensive academic major project.
+**Explainable AI-Based Adaptive Cyber Threat Detection and Incident Response Platform** — a defensive academic major project designed for a 3-member beginner team using Windows and VS Code.
 
-## Implemented
+## Implemented modules
 
-- React + Vite dark security dashboard with Overview, Threat Alerts, Network Events, AI Detection and Data Sources views.
-- FastAPI event ingestion, alert listing/detail, metrics and analyst status lifecycle APIs.
-- SQLite persistence for alerts.
-- Transparent rules-based baseline detector.
-- Optional Random Forest + Isolation Forest inference when a locally trained model artifact is available.
-- CICIDS2017 flow CSV preparation adapter with explicit feature provenance caveats.
-- Training script for prepared labelled flow data.
-- API and dataset-adapter pytest tests.
-- GitHub Actions workflow for backend tests and frontend production build.
-- Dockerfiles and Docker Compose local stack.
+- React + Vite dark analyst workspace: Overview, Threat Alerts, Network Events, AI Detection, Data Sources, Datasets, Incidents, Reports, Audit Log and admin User Management.
+- First-admin bootstrap, login, eight-hour signed bearer tokens, PBKDF2 password hashing and admin/analyst/viewer role checks.
+- FastAPI normalized event submission, alert detail/filtering, status lifecycle and dashboard metrics.
+- SQLite persistence for alerts, users, incidents, analyst notes, datasets and audit records.
+- Random Forest + Isolation Forest inference when a trained local artifact exists; transparent rules baseline otherwise.
+- Optional XGBoost training and optional SHAP TreeExplainer feature contributions.
+- Documented hybrid risk score: R=0.5C+0.3A+0.2T. Isolation Forest output is normalized anomaly evidence, not an attack probability.
+- CICIDS2017 preparation adapter, CSV validation/upload, admin-triggered training and held-out evaluation output.
+- Record-based Zeek conn.log and Suricata eve.json ingestion endpoints.
+- PDF security summary export.
+- Pytest checks, GitHub Actions backend/frontend CI, Dockerfiles and Docker Compose.
+- Academic synopsis, architecture, API reference, dataset pipeline and test plan in docs/.
 
-**Not yet complete or independently verified:** SHAP per-event explanations, Zeek/Suricata live ingestion, authentication/RBAC, PostgreSQL, full incident case management, PDF evidence export and production deployment hardening. No trained model or raw dataset is committed. Until you train and validate a model on a documented dataset, the active detector may be the transparent rules baseline. Synthetic events are demonstrations, not real network detections.
+## Important status and limitations
 
-## Architecture
+This is a substantial academic MVP, not a production SIEM/IDS. SQLite is implemented; PostgreSQL migration is still a deployment milestone. Zeek and Suricata endpoints accept individual records but do not install sensors or provide streaming transport. SHAP and XGBoost are optional and require installation of the advanced ML requirements. A trained model and raw public dataset are not committed. Do not claim model performance until your team trains and evaluates it on a documented dataset. Synthetic demo events are not evidence of real network attacks.
 
-Browser (React) → FastAPI → Pydantic validation → hybrid detector → SQLite alert store → dashboard and analyst status workflow.
+The CICIDS adapter sets connection_count=1 and failed_connections=0 because the standard flow export does not provide reliable per-flow failed-handshake counts. Those fields are placeholders, not observed telemetry. See docs/DATASET_PIPELINE.md.
 
-## Run on Windows
+## Windows setup
 
-### Backend
+### 1. Backend
+
 Open PowerShell at the repository root:
 
     cd backend
     py -3.14 -m venv .venv
     .\.venv\Scripts\Activate.ps1
     python -m pip install --upgrade pip
-    python -m pip install -r requirements.txt
+    pip install -r requirements.txt
+    Copy-Item .env.example .env
+
+Edit backend/.env and replace SENTINELX_SECRET_KEY with a random secret of at least 32 characters. Keep this file private and do not commit it.
+
+Start the API:
+
     python -m uvicorn app.main:app --reload
 
-If the virtual environment already exists, activate it instead of creating it again. API docs: http://127.0.0.1:8000/docs
+Swagger: http://127.0.0.1:8000/docs
 
-### Frontend (second terminal)
-Open a second PowerShell at the repository root:
+If your virtual environment already exists, activate it instead of creating it again.
+
+### 2. Frontend (second PowerShell terminal)
+
+Open a second terminal at the repository root:
 
     cd frontend
     npm install
     npm run dev
 
-Open http://localhost:5173. If the terminal is already inside the frontend folder, do not run cd frontend again.
+Open http://localhost:5173. If your terminal is already inside frontend, do not run cd frontend again.
 
-## Run with Docker
+### 3. First login
 
-From the repository root, with Docker Desktop running:
+The first time you open the web app, choose “First time? Create the initial admin account”. Use a unique username and a password of at least 12 characters. The first account is always an admin. Later accounts can be created by an admin using the authenticated registration API.
+
+## Train a model with CICIDS2017
+
+1. Obtain the CICIDS2017 MachineLearningCSV flow export from the Canadian Institute for Cybersecurity official dataset page. Keep raw data outside Git.
+2. From the backend folder, prepare a sample:
+
+    python prepare_cicids.py "C:\data\Monday-WorkingHours.pcap_ISCX.csv" "data\cicids_sample.csv" --limit 50000
+
+3. Upload the prepared CSV through the Datasets page. It must have the SentinelX columns: connection_count, failed_connections, bytes_transferred, destination_port, protocol_code, duration_seconds, label.
+4. An admin can select Train model. The backend runs training with a 10-minute timeout and writes the local artifact to app/models/sentinelx_model.joblib.
+5. Restart the API after training so the detector loads the artifact.
+
+The training script reports per-class classification results, accuracy, precision, recall, F1, confusion matrix and ROC-AUC where available. Use day/time-separated evaluation for stronger research claims; a random split can overstate generalization.
+
+For optional XGBoost and SHAP support:
+
+    pip install -r requirements-ml.txt
+
+## Docker
+
+Create backend/.env as described above, then from the repository root:
 
     docker compose up --build
 
-Open http://localhost:5173. The API is available at http://localhost:8000/docs. SQLite data is stored in a named Docker volume.
+Open http://localhost:5173 and API docs at http://localhost:8000/docs. SQLite persists in a Docker named volume.
 
 ## Tests
 
-Backend, from the backend folder with its virtual environment active:
+Backend:
 
+    cd backend
+    .\.venv\Scripts\Activate.ps1
     python -m pytest -q
 
-Frontend production build, from the frontend folder:
+Frontend:
 
+    cd frontend
     npm install
     npm run build
 
 GitHub Actions runs both checks on pushes and pull requests to main.
 
-## Prepare CICIDS2017 data
-
-See docs/DATASET_PIPELINE.md for the dataset source, mapping, sample preparation and limitations.
-
-Example PowerShell command from the backend folder:
-
-    python prepare_cicids.py "C:\data\Monday-WorkingHours.pcap_ISCX.csv" "data\cicids_sample.csv" --limit 50000
-
-Then train:
-
-    python train_model.py "data\cicids_sample.csv"
-
-The model is written to app/models/sentinelx_model.joblib. Restart the API after training. Review the held-out classification report and confusion matrix. Prefer day/time-aware evaluation; random splits can overstate generalization.
-
-### CICIDS feature caveat
-
-A CICIDS flow row is represented as connection_count=1 and failed_connections=0 because the standard flow export does not provide reliable failed-handshake counts. These are placeholders, not observed measurements. The model still receives byte volume, destination port, protocol and duration. Zeek aggregation is the planned source for genuine connection statistics.
-
-## API quick reference
+## API overview
 
 - GET /api/health
 - POST /api/events
-- POST /api/ingest/zeek — normalize and analyze one Zeek conn.log JSON record
-- GET /api/alerts
-- GET /api/alerts/{alert_id}
-- PATCH /api/alerts/{alert_id}/status with {"status":"investigating"}
-- GET /api/metrics
+- POST /api/ingest/zeek
+- POST /api/ingest/suricata
+- GET /api/alerts and GET /api/alerts/{id}
+- PATCH /api/alerts/{id}/status
+- POST /api/auth/register and POST /api/auth/login
+- POST /api/datasets/upload and POST /api/datasets/{id}/train
+- GET/POST /api/incidents, PATCH /api/incidents/{id}, GET/POST /api/incidents/{id}/notes
+- GET /api/audit
+- GET /api/reports/summary and GET /api/reports/summary.pdf
 
-Example event:
+See docs/API_REFERENCE.md for authentication and request details.
 
-    {
-      "source_ip": "192.0.2.45",
-      "destination_ip": "198.51.100.12",
-      "destination_port": 22,
-      "connection_count": 180,
-      "failed_connections": 24,
-      "bytes_transferred": 4096,
-      "protocol": "TCP",
-      "description": "Synthetic lab event"
-    }
+## Safety
 
-## Safety and limitations
-
-Use public datasets, synthetic examples and systems for which the team has explicit authorization. SentinelX analyzes submitted connection metadata; it does not scan, exploit, block or automatically respond to hosts. It is an academic MVP, not a certified IDS/SIEM or the sole basis for security decisions. Never commit credentials, raw packet captures, personal data, large datasets or trained model artifacts to Git.
-
-
-## Zeek connection-log ingestion
-
-The API accepts one JSON record matching Zeek conn.log field names:
-
-    POST /api/ingest/zeek
-
-Example request body:
-
-    {
-      "ts": 1700000000.0,
-      "id.orig_h": "192.0.2.10",
-      "id.resp_h": "198.51.100.20",
-      "id.resp_p": 22,
-      "proto": "tcp",
-      "duration": 2.5,
-      "orig_bytes": 120,
-      "resp_bytes": 80,
-      "conn_state": "REJ"
-    }
-
-This endpoint only parses a record supplied by the caller; it does not install
-or operate a Zeek sensor. Feed it logs from an authorized lab or replay. Zeek
-connection states commonly associated with failed/incomplete attempts are
-mapped to one failed connection for that flow. Validate this mapping against
-your Zeek version and collection policy before using it in an experiment.
+Use public datasets, synthetic examples and systems for which the team has explicit authorization. SentinelX analyzes submitted connection metadata; it does not scan, exploit, block or automatically respond to hosts. It is an academic decision-support prototype, not a certified security product or the sole basis for incident response. Never commit credentials, private datasets, raw packet captures, personal data or trained model artifacts.
