@@ -20,6 +20,10 @@ router=APIRouter()
 optional_bearer=HTTPBearer(auto_error=False)
 
 
+def public_dataset(record):
+    return {key:value for key,value in record.items() if key!="stored_name"}
+
+
 class RegisterIn(BaseModel):
     username:str=Field(min_length=3,max_length=40,pattern=r"^[a-zA-Z0-9_.-]+$")
     password:str=Field(min_length=12,max_length=128)
@@ -139,11 +143,11 @@ async def upload_dataset(file:UploadFile=File(...),user=Depends(require_roles("a
     (dataset_dir/stored_name).write_bytes(raw)
     rec=platform_store.add_dataset({"filename":file.filename[:255],"rows_total":rows_total,"rows_valid":valid,"status":"validated","label_counts":dict(counts),"uploaded_by":user["id"],"stored_name":stored_name})
     platform_store.audit(user["id"],"dataset.uploaded","dataset",rec["id"],{"filename":rec["filename"],"rows_valid":valid})
-    return rec
+    return public_dataset(rec)
 
 
 @router.get("/datasets",tags=["datasets"])
-def datasets(user=Depends(require_roles("admin","analyst","viewer"))):return platform_store.list_datasets()
+def datasets(user=Depends(require_roles("admin","analyst","viewer"))):return [public_dataset(record) for record in platform_store.list_datasets()]
 
 
 @router.get("/incidents",tags=["incidents"])
