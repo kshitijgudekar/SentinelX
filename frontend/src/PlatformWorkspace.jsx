@@ -36,6 +36,12 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
   const [datasets,setDatasets]=useState([]);
   const [audit,setAudit]=useState([]);
   const [users,setUsers]=useState([]);
+  const [selectedIncident,setSelectedIncident]=useState(null);
+  const [notes,setNotes]=useState([]);
+  const [noteText,setNoteText]=useState("");
+  const [newUsername,setNewUsername]=useState("");
+  const [newPassword,setNewPassword]=useState("");
+  const [newRole,setNewRole]=useState("analyst");
   const [title,setTitle]=useState("");
   const [description,setDescription]=useState("");
   const [severity,setSeverity]=useState("medium");
@@ -52,6 +58,12 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
     }catch(e){setMessage("Unable to load data: "+e.message)}finally{setBusy(false)}
   }
   useEffect(()=>{load()},[tab]);
+  useEffect(()=>{
+    if(!selectedIncident || tab!=="Incidents")return;
+    fetch(API+"/api/incidents/"+selectedIncident.id+"/notes",{headers})
+      .then(r=>r.ok?r.json():Promise.reject(new Error("Unable to load notes")))
+      .then(setNotes).catch(e=>setMessage(e.message));
+  },[selectedIncident,tab]);
   async function createIncident(e){
     e.preventDefault();setBusy(true);setMessage("");
     try{
@@ -77,6 +89,30 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
       setMessage("Training completed. "+d.output);load();
     }catch(e){setMessage(e.message)}finally{setBusy(false)}
   }
+  async function addNote(e){
+    e.preventDefault();if(!selectedIncident)return;
+    setBusy(true);
+    try{
+      const r=await fetch(API+"/api/incidents/"+selectedIncident.id+"/notes",{method:"POST",headers,body:JSON.stringify({note:noteText})});
+      const d=await r.json();if(!r.ok)throw new Error(d.detail||"Unable to add note");
+      setNoteText("");setNotes(await (await fetch(API+"/api/incidents/"+selectedIncident.id+"/notes",{headers})).json());
+    }catch(e){setMessage(e.message)}finally{setBusy(false)}
+  }
+  async function createUser(e){
+    e.preventDefault();setBusy(true);setMessage("");
+    try{
+      const r=await fetch(API+"/api/auth/register",{method:"POST",headers,body:JSON.stringify({username:newUsername,password:newPassword,role:newRole})});
+      const d=await r.json();if(!r.ok)throw new Error(d.detail||"Unable to create user");
+      setNewUsername("");setNewPassword("");setMessage("User created: "+d.user.username);load();
+    }catch(e){setMessage(e.message)}finally{setBusy(false)}
+  }
+  async function changeRole(id,role){
+    try{
+      const r=await fetch(API+"/api/users/"+id,{method:"PATCH",headers,body:JSON.stringify({role})});
+      if(!r.ok)throw new Error((await r.text()).slice(0,200));
+      setMessage("User role updated.");load();
+    }catch(e){setMessage(e.message)}
+  }
   async function downloadReport(){
     setBusy(true);setMessage("");
     try{
@@ -97,7 +133,8 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
         <select value={severity} onChange={e=>setSeverity(e.target.value)} style={field}><option>low</option><option>medium</option><option>high</option><option>critical</option></select>
         <button className="primary-btn" disabled={busy}><PlusCircle size={15}/> Create incident</button>
       </form>
-      <div className="table-wrap"><table><thead><tr><th>TITLE</th><th>SEVERITY</th><th>STATUS</th><th>CREATED</th></tr></thead><tbody>{incidents.map(i=><tr key={i.id}><td>{i.title}<small>{i.description}</small></td><td>{i.severity}</td><td>{i.status}</td><td>{new Date(i.created_at).toLocaleString()}</td></tr>)}{!incidents.length&&<tr><td colSpan="4">No incidents created yet.</td></tr>}</tbody></table></div>
+      <div className="table-wrap"><table><thead><tr><th>TITLE</th><th>SEVERITY</th><th>STATUS</th><th>CREATED</th></tr></thead><tbody>{incidents.map(i=><tr key={i.id}><td><button className="secondary-btn" onClick={()=>setSelectedIncident(i)}>{i.title}</button><small>{i.description}</small></td><td>{i.severity}</td><td>{i.status}</td><td>{new Date(i.created_at).toLocaleString()}</td></tr>)}{!incidents.length&&<tr><td colSpan="4">No incidents created yet.</td></tr>}</tbody></table></div>
+      {selectedIncident&&<article className="panel" style={{marginTop:18}}><div className="panel-heading"><h3>{selectedIncident.title} · Investigation notes</h3><button className="secondary-btn" onClick={()=>setSelectedIncident(null)}>Close</button></div><form onSubmit={addNote}><textarea value={noteText} onChange={e=>setNoteText(e.target.value)} placeholder="Add analyst note..." required style={{...field,minHeight:70}}/><button className="primary-btn" disabled={busy} style={{marginTop:10}}>Add note</button></form>{notes.map(n=><p key={n.id}><b>{n.username}</b> · {new Date(n.created_at).toLocaleString()}<br/>{n.note}</p>)}</article>}
     </>}
     {tab==="Datasets"&&<>
       <p>Upload a labelled CSV using the documented SentinelX model schema. Maximum 20 MB and 250,000 parsed rows. Upload validates and registers the dataset; it does not automatically train a model.</p>
@@ -106,6 +143,6 @@ export default function PlatformWorkspace({tab,token,user,alerts=[]}) {
     </>}
     {tab==="Reports"&&<><p>Generate a PDF snapshot of alert severity, workflow status, incidents and registered datasets.</p><button className="primary-btn" onClick={downloadReport} disabled={busy}><Download size={15}/> Export security summary PDF</button></>}
     {tab==="Audit log"&&<div className="table-wrap"><table><thead><tr><th>TIME</th><th>USER</th><th>ACTION</th><th>RESOURCE</th><th>DETAILS</th></tr></thead><tbody>{audit.map(a=><tr key={a.id}><td>{new Date(a.created_at).toLocaleString()}</td><td>{a.username||"system"}</td><td>{a.action}</td><td>{a.resource_type} {a.resource_id||""}</td><td>{JSON.stringify(a.details)}</td></tr>)}{!audit.length&&<tr><td colSpan="5">No audit events.</td></tr>}</tbody></table></div>}
-    {tab==="User management"&&<div className="table-wrap"><table><thead><tr><th>USERNAME</th><th>ROLE</th><th>ACTIVE</th><th>CREATED</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td>{u.role}</td><td>{u.is_active?"Yes":"No"}</td><td>{new Date(u.created_at).toLocaleString()}</td></tr>)}{!users.length&&<tr><td colSpan="4">No users.</td></tr>}</tbody></table></div>}
+    {tab==="User management"&&<><form onSubmit={createUser} style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:18}}><input required minLength="3" placeholder="Username" value={newUsername} onChange={e=>setNewUsername(e.target.value)} style={field}/><input required minLength="12" type="password" placeholder="Temporary password (12+ chars)" value={newPassword} onChange={e=>setNewPassword(e.target.value)} style={field}/><select value={newRole} onChange={e=>setNewRole(e.target.value)} style={field}><option value="analyst">Analyst</option><option value="viewer">Viewer</option><option value="admin">Admin</option></select><button className="primary-btn" disabled={busy}>Create user</button></form><div className="table-wrap"><table><thead><tr><th>USERNAME</th><th>ROLE</th><th>ACTIVE</th><th>CREATED</th></tr></thead><tbody>{users.map(u=><tr key={u.id}><td>{u.username}</td><td><select value={u.role} onChange={e=>changeRole(u.id,e.target.value)} style={field}><option value="admin">Admin</option><option value="analyst">Analyst</option><option value="viewer">Viewer</option></select></td><td>{u.is_active?"Yes":"No"}</td><td>{new Date(u.created_at).toLocaleString()}</td></tr>)}{!users.length&&<tr><td colSpan="4">No users.</td></tr>}</tbody></table></div></>}
   </section>
 }
