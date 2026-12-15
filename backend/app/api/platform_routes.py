@@ -206,7 +206,7 @@ def train_dataset(dataset_id:str,user=Depends(require_roles("admin"))):
     dataset=platform_store.get_dataset(dataset_id)
     if not dataset:raise HTTPException(404,"Dataset not found")
     if not dataset.get("stored_name"):raise HTTPException(409,"Dataset file is not available for training")
-    data_path=Path(__file__).resolve().parents[1] / "data" / "datasets" / dataset["stored_name"]
+    data_path=Path(__file__).resolve().parents[2] / "data" / "datasets" / dataset["stored_name"]
     if not data_path.exists():raise HTTPException(404,"Stored dataset file is missing")
     script=Path(__file__).resolve().parents[2] / "train_model.py"
     try:
