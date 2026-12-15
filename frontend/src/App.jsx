@@ -90,7 +90,29 @@ export default function App() {
     }
   }
 
-  useEffect(() => { if(token) refresh(); }, [token]);
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    fetch(`${API}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(async response => {
+        if (!response.ok) throw new Error("session-expired");
+        const current = await response.json();
+        if (active) {
+          setUser(current);
+          localStorage.setItem("sentinelx_user", JSON.stringify(current));
+          refresh();
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        localStorage.removeItem("sentinelx_token");
+        localStorage.removeItem("sentinelx_user");
+        setToken("");
+        setUser(null);
+        setError("Your session expired. Please sign in again.");
+      });
+    return () => { active = false; };
+  }, [token]);
   function handleLogin(data) {
     localStorage.setItem("sentinelx_token",data.access_token);
     localStorage.setItem("sentinelx_user",JSON.stringify(data.user));
