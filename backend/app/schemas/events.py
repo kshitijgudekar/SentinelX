@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import uuid4
-from pydantic import BaseModel, Field
+from ipaddress import ip_address
+from pydantic import BaseModel, Field, field_validator
 
 
 class EventIn(BaseModel):
