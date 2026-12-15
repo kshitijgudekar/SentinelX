@@ -1,6 +1,9 @@
 """Shared SQLAlchemy database configuration for SQLite and PostgreSQL."""
 import os
 from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 from sqlalchemy import create_engine, MetaData, Table, Column, String, Integer, Text, ForeignKey, event, inspect, text
 
 _default_db = Path(__file__).resolve().parents[1] / "sentinelx.db"
