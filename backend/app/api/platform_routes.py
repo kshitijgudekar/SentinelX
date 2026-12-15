@@ -60,6 +60,11 @@ class IncidentUpdate(BaseModel):
     assigned_to:str|None=None
 
 
+@router.get("/auth/setup-status",tags=["authentication"])
+def setup_status():
+    return {"setup_required": platform_store.user_count() == 0}
+
+
 @router.post("/auth/register",tags=["authentication"])
 def register(body:RegisterIn, credentials:HTTPAuthorizationCredentials|None=Depends(optional_bearer)):
     # First account bootstrap: first user is always admin. Later accounts require an admin token.
@@ -71,7 +76,10 @@ def register(body:RegisterIn, credentials:HTTPAuthorizationCredentials|None=Depe
         return {"user":user,"access_token":issue_token(user),"token_type":"bearer"}
     actor=current_user(credentials)
     if actor["role"]!="admin":raise HTTPException(403,"Only admins can create accounts")
+    if body.role == "admin" and platform_store.admin_count() >= 2:
+        raise HTTPException(409,"The maximum of two administrator accounts has been reached.")
     try:user=platform_store.create_user(body.username,hash_password(body.password),body.role)
+    except ValueError as exc:raise HTTPException(409,str(exc))
     except Exception:raise HTTPException(409,"Username already exists")
     platform_store.audit(actor["id"],"user.created","user",user["id"],{"role":body.role})
     return {"user":user,"access_token":issue_token(user),"token_type":"bearer"}
@@ -101,6 +109,12 @@ def update_user(user_id:str,body:UserRoleUpdate,user=Depends(require_roles("admi
     if user_id==user["id"] and body.role not in (None,"admin"):raise HTTPException(400,"You cannot remove your own administrator role")
     target=platform_store.get_user(user_id)
     if not target:raise HTTPException(404,"User not found")
+    if body.role == "admin" and target["role"] != "admin" and platform_store.admin_count() >= 2:
+        raise HTTPException(409,"The maximum of two administrator accounts has been reached.")
+    if target["role"] == "admin" and (body.role not in (None,"admin") or body.is_active is False):
+        active_admins=sum(1 for item in platform_store.list_users() if item["role"]=="admin" and item["is_active"])
+        if target["is_active"] and active_admins <= 1:
+            raise HTTPException(409,"At least one active administrator must remain.")
     updated=platform_store.update_user(user_id,body.role,body.is_active)
     platform_store.audit(user["id"],"user.updated","user",user_id,body.model_dump(exclude_none=True))
     return updated
