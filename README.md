@@ -87,6 +87,7 @@ A CICIDS flow row is represented as connection_count=1 and failed_connections=0 
 
 - GET /api/health
 - POST /api/events
+- POST /api/ingest/zeek — normalize and analyze one Zeek conn.log JSON record
 - GET /api/alerts
 - GET /api/alerts/{alert_id}
 - PATCH /api/alerts/{alert_id}/status with {"status":"investigating"}
@@ -108,3 +109,30 @@ Example event:
 ## Safety and limitations
 
 Use public datasets, synthetic examples and systems for which the team has explicit authorization. SentinelX analyzes submitted connection metadata; it does not scan, exploit, block or automatically respond to hosts. It is an academic MVP, not a certified IDS/SIEM or the sole basis for security decisions. Never commit credentials, raw packet captures, personal data, large datasets or trained model artifacts to Git.
+
+
+## Zeek connection-log ingestion
+
+The API accepts one JSON record matching Zeek conn.log field names:
+
+    POST /api/ingest/zeek
+
+Example request body:
+
+    {
+      "ts": 1700000000.0,
+      "id.orig_h": "192.0.2.10",
+      "id.resp_h": "198.51.100.20",
+      "id.resp_p": 22,
+      "proto": "tcp",
+      "duration": 2.5,
+      "orig_bytes": 120,
+      "resp_bytes": 80,
+      "conn_state": "REJ"
+    }
+
+This endpoint only parses a record supplied by the caller; it does not install
+or operate a Zeek sensor. Feed it logs from an authorized lab or replay. Zeek
+connection states commonly associated with failed/incomplete attempts are
+mapped to one failed connection for that flow. Validate this mapping against
+your Zeek version and collection policy before using it in an experiment.
