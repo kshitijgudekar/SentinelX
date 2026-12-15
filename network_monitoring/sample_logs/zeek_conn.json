@@ -1,0 +1,11 @@
+{
+  "ts": 1760000000.0,
+  "id.orig_h": "192.0.2.10",
+  "id.resp_h": "198.51.100.20",
+  "id.resp_p": 22,
+  "proto": "tcp",
+  "duration": 2.5,
+  "orig_bytes": 120,
+  "resp_bytes": 80,
+  "conn_state": "REJ"
+}
