@@ -15,7 +15,15 @@
 - Record-based Zeek conn.log and Suricata eve.json ingestion endpoints.
 - PDF security summary export.
 - Pytest checks, GitHub Actions backend/frontend CI, Dockerfiles and Docker Compose.
-- Academic synopsis, architecture, API reference, dataset pipeline and test plan in docs/.
+- Academic synopsis, architecture, API reference, dataset pipelines, test plan and beginner-friendly Windows user guide in docs/.
+
+## Project documentation
+
+- `docs/SYNOPSIS.md` — project synopsis and methodology
+- `docs/USER_GUIDE.md` — Windows setup, workflows and demonstration checklist
+- `docs/ARCHITECTURE.md` and `docs/uml/` — design and diagrams
+- `docs/DATASET_PIPELINE.md` and `docs/UNSW_NB15_PIPELINE.md` — dataset preparation
+- `docs/TEST_PLAN.md` — verification and research evaluation
 
 ## Important status and limitations
 
