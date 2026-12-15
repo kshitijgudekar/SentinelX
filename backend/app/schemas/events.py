@@ -11,6 +11,7 @@ class EventIn(BaseModel):
     connection_count: int = Field(default=1, ge=0, le=1000000)
     failed_connections: int = Field(default=0, ge=0, le=1000000)
     bytes_transferred: int = Field(default=1024, ge=0, le=1000000000000)
+    duration_seconds: float = Field(default=0.0, ge=0, le=31536000)
     protocol: Literal["TCP", "UDP", "ICMP", "OTHER"] = "TCP"
     description: str = Field(default="User-submitted event", max_length=300)
 
