@@ -3,6 +3,6 @@ WORKDIR /app
 COPY requirements.txt requirements-postgres.txt ./
 RUN pip install --no-cache-dir -r requirements-postgres.txt
 COPY app ./app
-COPY train_model.py prepare_cicids.py ./
+COPY train_model.py prepare_cicids.py prepare_unsw.py ./
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
