@@ -5,7 +5,7 @@ import joblib
 import numpy as np
 from app.schemas.events import EventIn, AlertOut
 
-MODEL_PATH = Path(__file__).resolve().parents[2] / "models" / "sentinelx_model.joblib"
+MODEL_PATH = Path(__file__).resolve().parents[1] / "models" / "sentinelx_model.joblib"
 FEATURES = ["connection_count", "failed_connections", "bytes_transferred",
             "destination_port", "protocol_code", "duration_seconds"]
 PROTOCOL_CODE = {"TCP": 0, "UDP": 1, "ICMP": 2, "OTHER": 3}
