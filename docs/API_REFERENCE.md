@@ -2,6 +2,10 @@
 
 Base URL: http://127.0.0.1:8000. Interactive Swagger documentation is at /docs.
 
+## Event and alert access
+
+Event submission, Zeek/Suricata ingestion and alert status changes require an authenticated admin or analyst token. Alert listing, detail and metrics require any authenticated user.
+
 ## Public endpoints
 
 | Method | Endpoint | Purpose |
