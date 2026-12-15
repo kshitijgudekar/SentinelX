@@ -100,13 +100,13 @@ export default function App() {
     localStorage.removeItem("sentinelx_token");localStorage.removeItem("sentinelx_user");
     setToken("");setUser(null);setSelectedAlert(null);
   }
-  if (!token || !user) return <LoginGate onLogin={handleLogin}/>;
   const chartData = useMemo(() => {
     const buckets = Array.from({ length: 7 }, (_, i) => ({ day: `T-${6 - i}`, alerts: 0 }));
     alerts.forEach((a, i) => { buckets[Math.max(0, 6 - i)].alerts += 1; });
     return buckets;
   }, [alerts]);
   const severityClass = (severity) => `severity ${severity}`;
+  if (!token || !user) return <LoginGate onLogin={handleLogin}/>;
 
   return <div className="app-shell">
     <aside className="sidebar">
