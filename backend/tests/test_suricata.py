@@ -21,3 +21,11 @@ def test_suricata_rejects_invalid_destination_port():
         assert "destination port" in str(exc)
     else:
         raise AssertionError("Expected invalid port rejection")
+
+
+def test_only_signature_alert_gets_contextual_risk_bonus():
+    from app.services.detector import analyze_event
+    flow = normalize_suricata_event({"src_ip":"192.0.2.1","dest_ip":"198.51.100.1","dest_port":443,"proto":"tcp","event_type":"flow"})
+    alert = normalize_suricata_event({"src_ip":"192.0.2.1","dest_ip":"198.51.100.1","dest_port":443,"proto":"tcp","event_type":"alert","alert":{"signature":"ET TEST signature"}})
+    assert analyze_event(flow).risk_score < 30
+    assert analyze_event(alert).risk_score >= 30
