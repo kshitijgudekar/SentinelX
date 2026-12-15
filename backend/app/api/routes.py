@@ -1,5 +1,5 @@
 from typing import Literal
-from fastapi import APIRouter, HTTPException, Body
+from fastapi import APIRouter, HTTPException, Body, Depends
 from pydantic import BaseModel
 from app.schemas.events import EventIn, AlertOut
 from app.services.detector import analyze_event
