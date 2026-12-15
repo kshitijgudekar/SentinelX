@@ -23,6 +23,10 @@ class AlertOut(BaseModel):
     destination_ip: str
     destination_port: int
     protocol: str
+    connection_count: int = 0
+    failed_connections: int = 0
+    bytes_transferred: int = 0
+    duration_seconds: float = 0.0
     risk_score: int
     severity: Literal["low", "medium", "high", "critical"]
     verdict: Literal["normal", "suspicious"]
