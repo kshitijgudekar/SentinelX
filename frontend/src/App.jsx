@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Activity, AlertTriangle, BrainCircuit, CircleCheck, Clock3, Database,
   Network, Plus, RefreshCw, Shield, ShieldAlert, Siren, Wifi,
@@ -74,15 +74,15 @@ export default function App() {
 
     <main className="main-content">
       <header className="topbar"><div><span className="eyebrow">SECURITY OPERATIONS / OVERVIEW</span><h1>Security overview</h1></div>
-        <div className="top-actions"><span className="live-label"><i/> DEMO ENVIRONMENT</span><button className="secondary-btn" onClick={refresh}><RefreshCw size={15}/> Refresh</button></div>
+        <div className="top-actions"><span className="live-label"><i/> DEMO ENVIRONMENT</span><button className="secondary-btn" onClick={refresh} disabled={loading}><RefreshCw size={15}/> Refresh</button></div>
       </header>
       {error && <div className="error-banner"><AlertTriangle size={17}/>{error}</div>}
-      <section className="welcome-row"><div><h2>Threat monitoring</h2><p>Monitor submitted events and investigate suspicious activity.</p></div><button className="primary-btn" onClick={generateDemo} disabled={loading}><Plus size={16}/> Generate demo event</button></section>
+      <section className="welcome-row"><div><h2>Threat monitoring</h2><p>Monitor submitted events and investigate suspicious activity.</p></div><button className="primary-btn" onClick={generateDemo} disabled={loading}><Plus size={16}/> {loading ? "Working..." : "Generate demo event"}</button></section>
       <section className="stats-grid">
-        <StatCard title="Total alerts" value={metrics.total_alerts} note="Events analyzed in this session" icon={Siren}/>
+        <StatCard title="Total alerts" value={metrics.total_alerts} note="Events analyzed" icon={Siren}/>
         <StatCard title="Critical alerts" value={metrics.by_severity.critical} note="Immediate review recommended" icon={AlertTriangle} tone="red"/>
         <StatCard title="High risk" value={metrics.by_severity.high} note="Requires analyst investigation" icon={Activity} tone="orange"/>
-        <StatCard title="Low risk" value={metrics.by_severity.low} note="No configured rule triggered" icon={CircleCheck} tone="green"/>
+        <StatCard title="Low risk" value={metrics.by_severity.low} note="Low scored events" icon={CircleCheck} tone="green"/>
       </section>
       <section className="content-grid">
         <article className="panel chart-panel"><div className="panel-heading"><div><h3>Alert activity</h3><p>Recent events in this API session</p></div><span className="panel-tag">RECENT EVENTS</span></div>
@@ -97,7 +97,7 @@ export default function App() {
           <tbody>{alerts.length === 0 ? <tr><td colSpan="6" className="empty-state"><Wifi size={22}/><b>No alerts yet</b><span>Generate a synthetic demo event to see the workflow.</span></td></tr> : alerts.map(a => <tr key={a.id}><td><div className="event-name"><span className="event-icon"><ShieldAlert size={16}/></span><div><b>{a.description}</b><small>{a.detector}</small></div></div></td><td className="mono">{a.source_ip}</td><td className="mono">{a.destination_ip}:{a.destination_port}</td><td><b className="risk-number">{a.risk_score}</b><small className="muted"> / 100</small></td><td><span className={severityClass(a.severity)}>{a.severity}</span></td><td className="time-cell"><Clock3 size={13}/>{new Date(a.created_at).toLocaleTimeString()}</td></tr>)}</tbody>
         </table></div>
       </section>
-      <footer><span>SentinelX · Defensive security research project</span><span><span className="footer-dot"/> Demo rules engine · Not production IDS</span></footer>
+      <footer><span>SentinelX · Defensive security research project</span><span><span className="footer-dot"/> Transparent demo rules · Not production IDS</span></footer>
     </main>
   </div>;
 }
