@@ -1,0 +1,23 @@
+from app.services.suricata import normalize_suricata_event
+
+
+def test_normalize_suricata_eve_record():
+    event=normalize_suricata_event({
+      "src_ip":"192.0.2.12","dest_ip":"198.51.100.25","dest_port":443,"proto":"TCP",
+      "event_type":"alert","alert":{"signature":"ET TEST signature"},
+      "flow":{"pkts_toserver":3,"pkts_toclient":2,"bytes_toserver":100,"bytes_toclient":200,"age":4}
+    })
+    assert event.protocol=="TCP"
+    assert event.connection_count==5
+    assert event.bytes_transferred==300
+    assert "ET TEST signature" in event.description
+    assert event.failed_connections==1
+
+
+def test_suricata_rejects_invalid_destination_port():
+    try:
+        normalize_suricata_event({"src_ip":"192.0.2.1","dest_ip":"198.51.100.1","dest_port":70000,"proto":"tcp"})
+    except ValueError as exc:
+        assert "destination port" in str(exc)
+    else:
+        raise AssertionError("Expected invalid port rejection")
