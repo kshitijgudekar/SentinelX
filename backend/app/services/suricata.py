@@ -22,8 +22,9 @@ def normalize_suricata_event(record:dict)->EventIn:
     if not 1<=port<=65535:raise ValueError("Suricata destination port must be between 1 and 65535")
     proto=PROTO.get(str(record["proto"]).lower(),"OTHER")
     signature=str(alert.get("signature") or record.get("event_type") or "Suricata event")
-    # A Suricata alert is evidence of a signature match, not proof of compromise.
-    failed=0
+    is_alert=str(record.get("event_type","")).lower()=="alert" and bool(alert.get("signature"))
+    # A signature match is contextual evidence, not proof of compromise or a failed handshake.
     return EventIn(source_ip=source,destination_ip=destination,destination_port=port,
-      connection_count=1,failed_connections=failed,bytes_transferred=max(0,byte_count),
-      duration_seconds=duration,protocol=proto,description=("Suricata: "+signature)[:300])
+      connection_count=1,failed_connections=0,bytes_transferred=max(0,byte_count),
+      duration_seconds=duration,protocol=proto,
+      description=(("Suricata alert: " if is_alert else "Suricata event: ")+signature)[:300])
