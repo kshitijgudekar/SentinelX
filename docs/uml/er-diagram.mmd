@@ -1,0 +1,8 @@
+erDiagram
+  USERS ||--o{ INCIDENTS : creates
+  USERS ||--o{ INCIDENTS : assigned
+  USERS ||--o{ INCIDENT_NOTES : writes
+  USERS ||--o{ DATASETS : uploads
+  USERS ||--o{ AUDIT_LOGS : performs
+  INCIDENTS ||--o{ INCIDENT_NOTES : contains
+  INCIDENTS }o--o{ ALERTS : groups
