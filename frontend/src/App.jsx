@@ -22,6 +22,8 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState("Overview");
+  const [selectedAlert, setSelectedAlert] = useState(null);
+  const [updatingAlert, setUpdatingAlert] = useState(false);
   const navItems = [
     { label: "Overview", icon: Activity }, { label: "Threat alerts", icon: ShieldAlert },
     { label: "Network events", icon: Network }, { label: "AI detection", icon: BrainCircuit },
@@ -39,6 +41,23 @@ export default function App() {
     } catch {
       setError("Cannot reach the API. Start the FastAPI backend on port 8000.");
     } finally { setLoading(false); }
+  }
+
+  async function updateAlertStatus(alertId, status) {
+    setUpdatingAlert(true);
+    try {
+      const response = await fetch(`${API}/api/alerts/${alertId}/status`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error(`Status update failed (${response.status}): ${await response.text()}`);
+      const updated = await response.json();
+      setSelectedAlert(updated);
+      await refresh();
+      setSelectedAlert(updated);
+      setError(`Alert status updated to ${status.replace("_", " ")}.`);
+    } catch (e) { setError(e.message); }
+    finally { setUpdatingAlert(false); }
   }
 
   async function generateDemo() {
@@ -109,7 +128,8 @@ export default function App() {
         </table></div>
       </section>
       </>}
-      {activeTab === "Threat alerts" && <section className="panel alerts-panel"><div className="panel-heading"><div><h3>Threat alert queue</h3><p>All alerts returned by the detection API. Use Refresh after generating a new event.</p></div><span className="panel-tag">{alerts.length} RECORDS</span></div><div className="table-wrap"><table><thead><tr><th>EVENT</th><th>SOURCE</th><th>DESTINATION</th><th>RISK</th><th>SEVERITY</th><th>TIME</th></tr></thead><tbody>{alerts.length === 0 ? <tr><td colSpan="6" className="empty-state">No alerts yet. Generate a demo event from Overview.</td></tr> : alerts.map(a => <tr key={a.id}><td><b>{a.description}</b><small>{a.detector}</small></td><td className="mono">{a.source_ip}</td><td className="mono">{a.destination_ip}:{a.destination_port}</td><td><b className="risk-number">{a.risk_score}/100</b></td><td><span className={severityClass(a.severity)}>{a.severity}</span></td><td>{new Date(a.created_at).toLocaleString()}</td></tr>)}</tbody></table></div></section>}
+      {selectedAlert && <section className="panel alerts-panel"><div className="panel-heading"><div><h3>Alert investigation</h3><p>Selected alert details · {selectedAlert.id}</p></div><button className="secondary-btn" onClick={() => setSelectedAlert(null)}>Close details</button></div><div className="stats-grid"><StatCard title="Risk score" value={selectedAlert.risk_score} note={selectedAlert.severity} icon={ShieldAlert}/><StatCard title="Current status" value={(selectedAlert.status || "new").replace("_", " ")} note="Investigation lifecycle" icon={CircleCheck}/></div><p><b>Event:</b> {selectedAlert.description}</p><p><b>Source:</b> {selectedAlert.source_ip}　 <b>Destination:</b> {selectedAlert.destination_ip}:{selectedAlert.destination_port}</p><p><b>Detector:</b> {selectedAlert.detector}　 <b>Protocol:</b> {selectedAlert.protocol || "Unknown"}</p><div className="top-actions"><button className="secondary-btn" disabled={updatingAlert} onClick={() => updateAlertStatus(selectedAlert.id, "investigating")}>Mark investigating</button><button className="secondary-btn" disabled={updatingAlert} onClick={() => updateAlertStatus(selectedAlert.id, "resolved")}>Resolve</button><button className="secondary-btn" disabled={updatingAlert} onClick={() => updateAlertStatus(selectedAlert.id, "false_positive")}>False positive</button><button className="secondary-btn" disabled={updatingAlert} onClick={() => updateAlertStatus(selectedAlert.id, "new")}>Reopen</button></div></section>}
+      {activeTab === "Threat alerts" && <section className="panel alerts-panel"><div className="panel-heading"><div><h3>Threat alert queue</h3><p>All alerts returned by the detection API. Use Refresh after generating a new event.</p></div><span className="panel-tag">{alerts.length} RECORDS</span></div><div className="table-wrap"><table><thead><tr><th>EVENT</th><th>SOURCE</th><th>DESTINATION</th><th>RISK</th><th>SEVERITY</th><th>TIME</th></tr></thead><tbody>{alerts.length === 0 ? <tr><td colSpan="6" className="empty-state">No alerts yet. Generate a demo event from Overview.</td></tr> : alerts.map(a => <tr key={a.id}><td><button className="secondary-btn" onClick={() => setSelectedAlert(a)}>{a.description || "View alert"}</button><small>{a.detector}</small></td><td className="mono">{a.source_ip}</td><td className="mono">{a.destination_ip}:{a.destination_port}</td><td><b className="risk-number">{a.risk_score}/100</b></td><td><span className={severityClass(a.severity)}>{a.severity}</span><small>{(a.status || "new").replace("_", " ")}</small></td><td>{new Date(a.created_at).toLocaleString()}</td></tr>)}</tbody></table></div></section>}
       {activeTab === "Network events" && <section className="panel alerts-panel"><div className="panel-heading"><div><h3>Network event records</h3><p>Network events currently represented by submitted and analyzed alerts.</p></div><span className="panel-tag">{alerts.length} EVENTS</span></div><div className="table-wrap"><table><thead><tr><th>SOURCE IP</th><th>DESTINATION IP</th><th>PORT</th><th>PROTOCOL</th><th>CONNECTIONS</th><th>DESCRIPTION</th></tr></thead><tbody>{alerts.length === 0 ? <tr><td colSpan="6" className="empty-state">No network events recorded yet.</td></tr> : alerts.map(a => <tr key={a.id}><td className="mono">{a.source_ip}</td><td className="mono">{a.destination_ip}</td><td>{a.destination_port}</td><td>{a.protocol || "—"}</td><td>{a.connection_count ?? "—"}</td><td>{a.description}</td></tr>)}</tbody></table></div></section>}
       {activeTab === "AI detection" && <section className="content-grid"><article className="panel"><div className="panel-heading"><div><h3>Detection engine</h3><p>Current SentinelX analysis pipeline</p></div></div><h2>Hybrid detection</h2><p>Rule-based detection is available as the fallback. If a trained model artifact is present, Random Forest classification and Isolation Forest anomaly scoring can contribute to the risk score.</p><div className="severity-row"><span>Rules engine</span><span className="severity low">Available</span></div><div className="severity-row"><span>Random Forest</span><span className="severity medium">Optional trained model</span></div><div className="severity-row"><span>Isolation Forest</span><span className="severity medium">Optional trained model</span></div></article><article className="panel"><div className="panel-heading"><div><h3>Detection summary</h3><p>Based on currently stored alerts</p></div></div><StatCard title="Analyzed alerts" value={metrics.total_alerts} note="Stored detection results" icon={BrainCircuit}/><p>Risk scores and severity labels are produced by the backend detector. Model explainability with SHAP is planned, not yet enabled.</p></article></section>}
       {activeTab === "Data sources" && <section className="content-grid"><article className="panel"><div className="panel-heading"><div><h3>Available input</h3><p>Current development configuration</p></div></div><div className="severity-row"><span>Dashboard demo events</span><span className="severity low">Available</span></div><div className="severity-row"><span>REST API event submission</span><span className="severity low">Available</span></div><div className="severity-row"><span>CSV model training input</span><span className="severity medium">Manual preparation</span></div></article><article className="panel"><div className="panel-heading"><div><h3>Planned integrations</h3><p>Not connected in this MVP</p></div></div><p>CICIDS2017 / UNSW-NB15 datasets</p><p>Zeek network telemetry</p><p>Suricata alert ingestion</p><p>PostgreSQL storage</p></article></section>}
