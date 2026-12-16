@@ -25,6 +25,13 @@
 - `docs/DATASET_PIPELINE.md` and `docs/UNSW_NB15_PIPELINE.md` — dataset preparation
 - `docs/TEST_PLAN.md` — verification and research evaluation
 
+## Final project handover documents
+
+- `docs/PROJECT_REPORT.md` — complete academic report with architecture, methodology, local demonstration results and limitations
+- `docs/VIVA_PREPARATION.md` — viva explanation and common questions
+- `docs/DEMO_SCRIPT.md` — suggested 7–10 minute live demonstration
+- `docs/FINAL_HANDOVER.md` — verification record, remaining checks and release checklist
+
 ## Important status and limitations
 
 This is a substantial academic MVP, not a production SIEM/IDS. SQLite is the default database; PostgreSQL can be configured through DATABASE_URL with the optional psycopg driver, but production migrations and deployment hardening remain future work. Zeek and Suricata endpoints accept individual records but do not install sensors or provide streaming transport. SHAP and XGBoost are optional and require installation of the advanced ML requirements. A trained model and raw public dataset are not committed. Do not claim model performance until your team trains and evaluates it on a documented dataset. Synthetic demo events are not evidence of real network attacks.
